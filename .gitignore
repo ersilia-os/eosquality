@@ -3,6 +3,9 @@ data
 output
 .eosvc
 
+# Fit logs of scripts/build_quality.sh
+logs
+
 # Juypter
 .jupyter_ystore.db
 .ipynb_checkpoints

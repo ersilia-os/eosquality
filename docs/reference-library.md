@@ -78,7 +78,7 @@ eosquality run -i query.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 
 Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the file against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
 
-**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) straight into the store file. It needs `data/indices/` locally. Publish the result with:
+**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) straight into the store file. It uses the library wherever `eosquality` finds it (after `eosquality setup`, or in `./data/indices/`), needs the local Isaura engine running (`isaura engine --start`), and writes the fit log to `logs/`, outside `output/`. Publish the result with:
 
 ```bash
 eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_domain.zip
