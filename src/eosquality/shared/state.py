@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from eosquality.schema.models import Schema
 from eosquality.shared.metadata import FitMetadata
@@ -28,15 +29,17 @@ class SharedFitState:
     projected onto ``selected_columns`` — shape ``(n_ref, n_selected)``.
     Set by :func:`fit_shared` after the scaler runs; score fits reuse it
     instead of re-scaling the reference. Neither it nor ``reference_ids`` (the
-    reference's row labels, which tell whether ``ref_repr`` belongs to a given
-    reference) is saved: no score reads them at run time.
+    reference's row index, which tells whether ``ref_repr`` belongs to a given
+    reference) is saved: no score reads them at run time, and
+    :class:`~eosquality.quality.ErsiliaQuality` drops both once its scores are
+    fitted (a later standalone score fit then re-scales the reference).
     """
 
     schema: Schema
     scaler_params: dict[str, Any]
     metadata: FitMetadata
     selected_columns: list[str] = field(default_factory=list)
-    reference_ids: list[Any] = field(default_factory=list)
+    reference_ids: pd.Index | None = None
     ref_repr: np.ndarray | None = None
 
     def selected_indices(self) -> np.ndarray:

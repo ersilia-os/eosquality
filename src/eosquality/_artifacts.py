@@ -7,6 +7,7 @@ import tempfile
 import zipfile
 from typing import TYPE_CHECKING, Any
 
+from eosquality._components import REFERENCE_CLASSES, TRAINING_CLASSES
 from eosquality._files import (
     file_digest,
     pack_folder,
@@ -15,37 +16,22 @@ from eosquality._files import (
     write_json,
 )
 from eosquality._layout import MANIFEST_FILE, REFERENCE_DIR, TRAINING_DIR
-from eosquality._registry import SCORE_ORDER
 from eosquality.exceptions import (
     ArtifactIntegrityError,
     ArtifactVersionError,
     IncompatibleArtifactsError,
 )
 from eosquality.library.identity import LIBRARY_ID
-from eosquality.scores.extremity import Extremity
-from eosquality.scores.reference_match import ReferenceMatch
-from eosquality.scores.training_distance import TrainingDistance
-from eosquality.scores.training_match import TrainingMatch
-from eosquality.scores.training_physchem import TrainingPhyschem
-from eosquality.scores.typicality import Typicality
-from eosquality.shared.load import load_shared
-from eosquality.shared.save import save_shared
+from eosquality.shared.io import load_shared, save_shared
 from eosquality.shared.state import SharedFitState
 from eosquality.training import load_training_state, save_training_state
 from eosquality.utils.logging import logger
+from eosquality.utils.versions import UNKNOWN, package_version
 
 if TYPE_CHECKING:
     from eosquality.quality import ErsiliaQuality
 
 
-SCORE_CLASSES = {
-    "typicality": Typicality,
-    "extremity": Extremity,
-    "match": ReferenceMatch,
-}
-TRAINING_CLASSES = {
-    cls.NAME: cls for cls in (TrainingDistance, TrainingPhyschem, TrainingMatch)
-}
 # Packages whose version is recorded in the manifest. Only RDKit's is
 # enforced (by the files that depend on it); the rest document the fit.
 _RECORDED_PACKAGES = ("eosquality", "rdkit", "eosframes", "FPSim2", "numpy")
@@ -161,19 +147,12 @@ def write_manifest(eq, folder: pathlib.Path) -> None:
     folder : pathlib.Path
         Artifacts folder.
     """
-    eos_id, version = eq._model_id()
+    eos_id, version = eq.model_
     manifest: dict[str, Any] = {
         "eos_id": eos_id,
         "version": version,
-        "modalities": [
-            m
-            for m, present in (
-                ("reference", eq._shared is not None),
-                ("training", eq._training is not None),
-            )
-            if present
-        ],
-        "scores": list(eq._components()) + list(eq._training_components()),
+        "modalities": eq.modalities_,
+        "scores": eq._component_names(),
         "max_features": eq._max_features,  # null: no cap
         "fit_timestamp": eq._fit_timestamp,
         "versions": _versions(),
@@ -282,16 +261,12 @@ def verify_manifest(folder: pathlib.Path) -> dict[str, Any]:
 
 def _versions() -> dict[str, str]:
     """Versions of Python and of the packages a fit depends on."""
-    import importlib.metadata as _md
     import platform
 
-    versions = {"python": platform.python_version()}
-    for package in _RECORDED_PACKAGES:
-        try:
-            versions[package] = _md.version(package)
-        except _md.PackageNotFoundError:
-            versions[package] = "unknown"
-    return versions
+    return {
+        "python": platform.python_version(),
+        **{package: package_version(package) for package in _RECORDED_PACKAGES},
+    }
 
 
 def load(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
@@ -409,24 +384,26 @@ def load_folder(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
 def _load_training(instance, root: pathlib.Path, scores: set[str]) -> None:
     """Fill ``instance`` with the training scores of the manifest, under ``root``."""
     instance._training = load_training_state(root)
-    for name, cls in TRAINING_CLASSES.items():
-        if name in scores:
-            component = cls.load(
-                root, shared=instance._shared, training=instance._training
-            )
-            setattr(instance, name, component)
+    instance._assign(
+        {
+            name: cls.load(root, training=instance._training)
+            for name, cls in TRAINING_CLASSES.items()
+            if name in scores
+        }
+    )
 
 
 def _load_reference(instance, root: pathlib.Path, scores: set[str]) -> None:
     """Fill ``instance`` with the reference scores of the manifest, under ``root``."""
-    present = [n for n in SCORE_ORDER if n in scores]
+    present = [n for n in REFERENCE_CLASSES if n in scores]
     if not present:
         raise FileNotFoundError(f"No reference scores recorded for {root}.")
     shared = load_shared(root)
     check_artifacts_compatibility(shared)
     instance._shared = shared
-    for name in present:
-        setattr(instance, name, SCORE_CLASSES[name].load(root, shared=shared))
+    instance._assign(
+        {name: REFERENCE_CLASSES[name].load(root, shared=shared) for name in present}
+    )
 
 
 def check_artifacts_compatibility(shared: SharedFitState) -> None:
@@ -443,8 +420,6 @@ def check_artifacts_compatibility(shared: SharedFitState) -> None:
     shared : SharedFitState
         Loaded shared state of the reference modality.
     """
-    import importlib.metadata as _md
-
     from packaging.version import InvalidVersion, Version
 
     library_id = shared.metadata.library_id
@@ -455,11 +430,8 @@ def check_artifacts_compatibility(shared: SharedFitState) -> None:
             "eosquality release or refit against the current library."
         )
     saved = shared.metadata.eosquality_version
-    try:
-        current = _md.version("eosquality")
-    except _md.PackageNotFoundError:  # running from a source tree
-        return
-    if saved == "unknown":  # fitted from a source tree
+    current = package_version()
+    if UNKNOWN in (saved, current):  # fitted or run from a source tree
         return
     try:
         saved_major = Version(saved).major

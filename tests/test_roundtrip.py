@@ -237,3 +237,25 @@ def test_artifacts_without_ref_match_do_not_need_the_library_to_run(
     shutil.rmtree(copy)  # the custom library is gone
     scores = ErsiliaQuality.load(tmp_path / "art").run(query).scores
     assert list(scores.columns)[0] == "ref_typicality_pct" and len(scores) == len(query)
+
+
+def test_model_and_scores_are_public_and_survive_a_save(fitted, tmp_path):
+    assert fitted.model_ == ("eos0aaa", "v1")
+    assert fitted.scores_ == ["ref_typicality", "ref_extremity", "ref_match"]
+    fitted.save(tmp_path / "art")
+    loaded = ErsiliaQuality.load(tmp_path / "art")
+    assert (loaded.model_, loaded.scores_) == (fitted.model_, fitted.scores_)
+    with pytest.raises(NotFittedError):
+        _ = ErsiliaQuality().model_
+
+
+def test_the_class_registry_follows_the_score_orders():
+    from eosquality import _components, _registry
+
+    assert list(_components.REFERENCE_CLASSES) == list(_registry.SCORE_ORDER)
+    assert list(_components.TRAINING_CLASSES) == list(_registry.TRAINING_ORDER)
+    for name, cls in {
+        **_components.REFERENCE_CLASSES,
+        **_components.TRAINING_CLASSES,
+    }.items():
+        assert cls.NAME == name and name in _registry.SCORE_NAMES

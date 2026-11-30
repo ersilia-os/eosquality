@@ -49,7 +49,6 @@ from eosquality.scores._training_helpers import (
     QueryFeatures,
     _columns_summary,
 )
-from eosquality.shared.state import SharedFitState
 from eosquality.training.state import TrainingFitState
 from eosquality.utils.logging import logger
 
@@ -95,17 +94,13 @@ class TrainingDistance(ScoreComponent):
         self._k: dict[str, int] | None = None
         self._loo: dict[str, np.ndarray] | None = None  # column → sorted LOO raw
 
-    def fit(
-        self, *, training: TrainingFitState, shared: SharedFitState | None = None
-    ) -> TrainingDistance:
+    def fit(self, *, training: TrainingFitState) -> TrainingDistance:
         """Build each column's leave-one-out calibration table.
 
         Parameters
         ----------
         training : TrainingFitState
             Training sets and their per-column Morgan indices.
-        shared : SharedFitState, optional
-            Unused; accepted for a uniform component interface.
 
         Returns
         -------

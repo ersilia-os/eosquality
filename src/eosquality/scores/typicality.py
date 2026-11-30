@@ -43,6 +43,7 @@ from typing import Any
 
 import numpy as np
 
+from eosquality._files import save_array
 from eosquality._layout import COUNT_LUTS_FILE, DENSITY_HIST_FILE
 from eosquality.scores._base import require_file
 from eosquality.scores._helpers import _nan_aggregate
@@ -95,8 +96,8 @@ class Typicality(PercentileScore):
 
     def _save_columns(self, folder: pathlib.Path) -> dict[str, Any]:
         assert self._count_luts is not None and self._density_hist is not None
-        np.save(folder / COUNT_LUTS_FILE, self._count_luts)
-        np.save(folder / DENSITY_HIST_FILE, self._density_hist)
+        save_array(folder / COUNT_LUTS_FILE, self._count_luts)
+        save_array(folder / DENSITY_HIST_FILE, self._density_hist)
         return {}
 
     def _load_columns(self, folder: pathlib.Path, state: dict[str, Any]) -> None:

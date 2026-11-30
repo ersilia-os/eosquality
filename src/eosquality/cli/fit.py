@@ -13,7 +13,6 @@ from eosquality._registry import (
     ALSO_EMITS,
     DEFAULT_MAX_FEATURES,
     REFERENCE_SCORES,
-    SCORE_NAMES,
     TRAINING_SCORES,
 )
 from eosquality.cli._common import (
@@ -257,14 +256,13 @@ def _score_list(names) -> str:
 
 def _fit_summary(eq, folder: pathlib.Path, log_path: pathlib.Path, started) -> None:
     """Final ``✓ Fit complete`` panel."""
-    eos_id, version = eq._model_id()
-    scores = list(eq._components()) + list(eq._training_components())
+    eos_id, version = eq.model_
     console.summary_panel(
         "Fit complete",
         [
             ("model", f"{eos_id} {version}"),
             ("modalities", " + ".join(eq.modalities_)),
-            ("scores", _score_list(SCORE_NAMES[s] for s in scores)),
+            ("scores", _score_list(eq.scores_)),
             (
                 "artifacts",
                 f"{console.path(folder)}  "

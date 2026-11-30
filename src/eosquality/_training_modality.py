@@ -1,25 +1,25 @@
 """Training modality of :class:`~eosquality.quality.ErsiliaQuality`: fit and run.
 
-Module-level functions taking the orchestrator instance ``eq``, like
-``_reference_modality.py``, so that ``quality.py`` stays a readable façade.
+Module-level functions that take and return plain state (the training state and
+the components by name), like ``_reference_modality.py``, so that ``quality.py``
+stays a readable façade.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from eosquality._registry import TRAINING_ORDER, score_name
+from eosquality._components import TRAINING_CLASSES
+from eosquality._registry import score_name
 from eosquality.scores._helpers import query_keys
 from eosquality.scores._training_helpers import QueryFeatures
-from eosquality.scores.training_distance import TrainingDistance
-from eosquality.scores.training_match import TrainingMatch
-from eosquality.scores.training_physchem import TrainingPhyschem
 from eosquality.shared.feature_selection import select_by_shared_molecules
 from eosquality.training.data import load_training
-from eosquality.training.state import fit_training
+from eosquality.training.state import TrainingFitState, fit_training
 from eosquality.utils import console
 from eosquality.utils.logging import logger
 
@@ -43,14 +43,6 @@ _DETAILS_ORDER = (
     "nn_similarities",
     "nn_columns",
 )
-
-
-# The scores fitted the same way: from the training state alone, in run order.
-_PLAIN_SCORES = {
-    "training_distance": TrainingDistance,
-    "training_physchem": TrainingPhyschem,
-    "training_match": TrainingMatch,
-}
 
 
 def load_training_sets(training_sets, output_columns=None) -> dict:
@@ -143,31 +135,37 @@ def _warn_data_issues(columns: dict) -> None:
 
 
 def fit_training_modality(
-    eq,
     columns: dict,
     *,
     eos_id: str,
     version: str,
-    skip: set[str] = frozenset(),
+    scores: Iterable[str],
     n_loaded: int | None = None,
-) -> None:
-    """Fit the training components of ``eq`` on loaded training sets.
+) -> tuple[TrainingFitState, dict[str, Any]]:
+    """Fit the training state and the training scores on the selected training sets.
 
     Parameters
     ----------
-    eq : ErsiliaQuality
-        The orchestrator; its training state and components are replaced.
     columns : dict of str to TrainingColumn
-        Training sets from :func:`load_training_sets`.
+        The training sets to fit, after :func:`select_training_columns`.
     eos_id, version : str
         Model id and version.
-    skip : set of str, optional
-        Training components not to fit (``TRAINING_ORDER`` names).
+    scores : iterable of str
+        Training components to fit (``TRAINING_ORDER`` names).
     n_loaded : int, optional
         Number of usable columns before selection, for the console.
+
+    Returns
+    -------
+    training : TrainingFitState
+        The training sets and their fingerprint indices.
+    components : dict
+        The fitted training scores, by component name, in canonical order.
     """
-    scores = {name: cls for name, cls in _PLAIN_SCORES.items() if name not in skip}
-    steps = console.Steps(1 + len(scores))
+    wanted = set(scores)
+    classes = {n: cls for n, cls in TRAINING_CLASSES.items() if n in wanted}
+    components: dict[str, Any] = {}
+    steps = console.Steps(1 + len(classes))
     with console.section("Training modality") as section:
         if n_loaded is not None and n_loaded > len(columns):
             console.detail(
@@ -179,18 +177,14 @@ def fit_training_modality(
                 ]
             )
         with steps("Build a Morgan index per distinct training set") as st:
-            eq._training = fit_training(columns, eos_id=eos_id, version=version)
-            st.summary = (
-                f"{len({id(v) for v in eq._training.indices.values()})} index(es)"
-            )
-        for name in _PLAIN_SCORES:
-            setattr(eq, name, None)
-        for name, cls in scores.items():
+            training = fit_training(columns, eos_id=eos_id, version=version)
+            st.summary = f"{len({id(v) for v in training.indices.values()})} index(es)"
+        for name, cls in classes.items():
             with steps(f"Score: {score_name(name)}") as st:
-                component = cls().fit(training=eq._training, shared=eq._shared)
-                setattr(eq, name, component)
-                st.summary = component.fit_summary
+                components[name] = cls().fit(training=training)
+                st.summary = components[name].fit_summary
         section.summary = console.plural(len(columns), "column")
+    return training, components
 
 
 def _assemble_details(
@@ -233,11 +227,11 @@ def _emit(columns: dict, extras: dict, *series: pd.Series) -> None:
 
 
 def run_training(
-    eq,
+    components: dict[str, Any],
     query: pd.DataFrame,
     columns: dict[str, pd.Series],
     metadata: dict[str, Any],
-    features: QueryFeatures | None = None,
+    features: QueryFeatures,
 ) -> pd.DataFrame | None:
     """Run the fitted training components, filling ``columns`` and ``metadata``.
 
@@ -248,17 +242,17 @@ def run_training(
 
     Parameters
     ----------
-    eq : ErsiliaQuality
-        The orchestrator.
+    components : dict
+        Fitted training components, by name, in canonical order.
     query : pandas.DataFrame
         Query with an ``input`` SMILES column.
     columns : dict of str to pandas.Series
         Score columns, updated in place.
     metadata : dict
         Run metadata, updated in place.
-    features : QueryFeatures, optional
-        The query's features, shared with the reference match (built from
-        ``query`` when omitted).
+    features : QueryFeatures
+        The query's standardised SMILES and their caches, shared with the
+        reference match.
 
     Returns
     -------
@@ -266,20 +260,13 @@ def run_training(
         The training details table (one row per query), or None when no
         training score is fitted.
     """
-    fitted = [
-        (name, getattr(eq, name))
-        for name in TRAINING_ORDER
-        if getattr(eq, name) is not None
-    ]
-    if not fitted:
+    if not components:
         return None
-    steps = console.Steps(len(fitted))
+    steps = console.Steps(len(components))
     details = None
     extras: dict[str, Any] = {}
-    if features is None:
-        features = QueryFeatures.from_frame(query)
     with console.section("Training modality"):
-        for component, instance in fitted:
+        for component, instance in components.items():
             name = score_name(component)
             with steps(f"Score: {name}") as st:
                 result = instance.run(query, features)

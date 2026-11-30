@@ -1,7 +1,8 @@
 """Reference modality of :class:`~eosquality.quality.ErsiliaQuality`: fit and run.
 
-Module-level functions taking the orchestrator instance ``eq``; the class
-delegates to them so that ``quality.py`` stays a readable façade.
+Module-level functions that take and return plain state (the shared fit state
+and the components by name); :class:`ErsiliaQuality` owns that state and
+delegates here so that ``quality.py`` stays a readable façade.
 """
 
 from __future__ import annotations
@@ -12,23 +13,21 @@ from typing import Any
 
 import pandas as pd
 
-from eosquality._registry import SCORE_ORDER, score_name
+from eosquality._components import REFERENCE_CLASSES
+from eosquality._registry import LIBRARY_USERS, SCORE_ORDER, score_name
 from eosquality.exceptions import SchemaError
 from eosquality.library.identity import LIBRARY_ID
 from eosquality.library.reference import ReferenceLibrary
 from eosquality.schema.infer import validate_against_schema
 from eosquality.scores._helpers import _make_query_repr, query_keys
 from eosquality.scores._training_helpers import QueryFeatures
-from eosquality.scores.extremity import Extremity
-from eosquality.scores.reference_match import ReferenceMatch
-from eosquality.scores.typicality import Typicality
 from eosquality.shared.fit import fit_shared
+from eosquality.shared.state import SharedFitState
 from eosquality.utils import console
 from eosquality.utils.logging import logger
 
 
 def fit_reference(
-    eq,
     reference: pd.DataFrame,
     *,
     eos_id: str,
@@ -36,17 +35,15 @@ def fit_reference(
     library: str | pathlib.Path | None,
     scores: Iterable[str],
     max_features: int | None,
-) -> None:
-    """Fit the reference-modality components of ``eq`` on the reference predictions.
+) -> tuple[SharedFitState, dict[str, Any]]:
+    """Fit the shared state and the reference scores on the reference predictions.
 
     Parameters
     ----------
-    eq : ErsiliaQuality
-        The orchestrator to fill (``_shared``, the score attributes).
     reference : pandas.DataFrame
         Predictions on the reference library, in library order.
     eos_id, version : str
-        Model identifier and dataset version.
+        Model identifier and version.
     library : str, pathlib.Path or None
         Custom reference-library folder, or ``None`` for the resolved
         canonical library.
@@ -54,6 +51,13 @@ def fit_reference(
         Reference components to fit (``SCORE_ORDER`` names).
     max_features : int or None
         Feature-selection cap.
+
+    Returns
+    -------
+    shared : SharedFitState
+        Schema, scaler, metadata and selected columns.
+    components : dict
+        The fitted reference scores, by component name, in canonical order.
     """
     scores_set = set(scores)
     requested = [n for n in SCORE_ORDER if n in scores_set]
@@ -87,15 +91,20 @@ def fit_reference(
                 f"{console.plural(len(shared.schema.columns), 'output')} → "
                 f"{len(shared.selected_columns)} selected"
             )
-        eq._shared = shared
-        fitters = _fitters(reference, shared, lib)
+        components: dict[str, Any] = {}
         for name in requested:
             with steps(f"Score: {score_name(name)}") as st:
-                setattr(eq, name, fitters[name]())
-                st.summary = getattr(getattr(eq, name), "fit_summary", None)
-                anchor = getattr(getattr(eq, name), "anchor_", None)
+                cls = REFERENCE_CLASSES[name]
+                extra = {"library": lib} if name in LIBRARY_USERS else {}
+                components[name] = cls().fit(reference, shared=shared, **extra)
+                st.summary = getattr(components[name], "fit_summary", None)
+                anchor = getattr(components[name], "anchor_", None)
                 logger.info(f"score {name!r} | fitted | reference={anchor}")
         section.summary = f"{console.plural(len(requested), 'score')} fitted"
+    # Only the fits read the scaled reference (about 1 GB for 100 columns).
+    shared.ref_repr = None
+    shared.reference_ids = None
+    return shared, components
 
 
 def _is_canonical(lib: ReferenceLibrary, requested) -> bool:
@@ -107,17 +116,6 @@ def _is_canonical(lib: ReferenceLibrary, requested) -> bool:
     return requested is None and lib.library_name == LIBRARY_ID
 
 
-def _fitters(reference, shared, library):
-    """Zero-argument fitters for each reference score."""
-    return {
-        "typicality": lambda: Typicality().fit(reference, shared=shared),
-        "extremity": lambda: Extremity().fit(reference, shared=shared),
-        "match": lambda: ReferenceMatch().fit(
-            reference, shared=shared, library=library
-        ),
-    }
-
-
 def _validate_reference(reference: pd.DataFrame) -> None:
     """Check the reference table: non-empty, SMILES input column, unique keys."""
     if reference.empty:
@@ -127,7 +125,7 @@ def _validate_reference(reference: pd.DataFrame) -> None:
 
 
 def run_reference(
-    eq,
+    shared: SharedFitState,
     query: pd.DataFrame,
     components: dict[str, Any],
     columns: dict[str, pd.Series],
@@ -138,8 +136,8 @@ def run_reference(
 
     Parameters
     ----------
-    eq : ErsiliaQuality
-        The fitted orchestrator.
+    shared : SharedFitState
+        The fitted shared state.
     query : pandas.DataFrame
         Query predictions.
     components : dict
@@ -157,18 +155,17 @@ def run_reference(
         The reference details table (per-column typicality and extremity, one
         row per query), or None when neither is fitted.
     """
-    assert eq._shared is not None
     results: dict[str, Any] = {}
     steps = console.Steps(1 + len(components))
     with console.section("Reference modality") as section:
         with steps("Validate and scale the query") as st:
-            validate_against_schema(query, eq._shared.schema)
-            query_repr = _make_query_repr(eq._shared, query)
+            validate_against_schema(query, shared.schema)
+            query_repr = _make_query_repr(shared, query)
             st.summary = (
                 f"{query_repr.shape[0]:,} molecules · "
                 f"{console.plural(query_repr.shape[1], 'feature')}"
             )
-        metadata["n_reference"] = eq._shared.metadata.n_samples
+        metadata["n_reference"] = shared.metadata.n_samples
         for name, component in components.items():
             column = score_name(name)
             with steps(f"Score: {column}") as st:

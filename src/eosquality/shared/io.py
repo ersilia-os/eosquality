@@ -1,22 +1,72 @@
-"""Read a SharedFitState from <root>/shared/."""
+"""Save and load a :class:`SharedFitState` under ``<root>/shared/``.
+
+The two directions live together because they define one format: what
+:func:`save_shared` leaves out, :func:`load_shared` must rebuild.
+"""
 
 from __future__ import annotations
 
+import dataclasses
 import pathlib
 from dataclasses import fields
 
 from eosquality import _layout as layout
-from eosquality._files import read_json
+from eosquality._files import read_json, write_json
 from eosquality.exceptions import ArtifactVersionError
 from eosquality.schema.models import ColumnSpec, Schema
-from eosquality.shared.metadata import (
-    ARTIFACT_FORMAT_VERSION,
-    FitMetadata,
-)
+from eosquality.shared.metadata import ARTIFACT_FORMAT_VERSION, FitMetadata
 from eosquality.shared.state import SharedFitState
 from eosquality.utils.logging import logger
 
-SUBFOLDER = layout.SHARED_DIR
+# Kept in memory and in the manifest only, so that the same fit gives the
+# same files; `columns` repeats schema.json.
+_NOT_SAVED = ("fit_timestamp", "fit_duration_seconds", "columns")
+
+
+def save_shared(state: SharedFitState, root: str | pathlib.Path) -> pathlib.Path:
+    """Write the SharedFitState into ``<root>/shared/``.
+
+    Files written:
+
+    - ``schema.json`` — :class:`Schema` column specs.
+    - ``scaler.json`` — eosframes scaler params.
+    - ``metadata.json`` — :class:`FitMetadata` (provenance + stats), without
+      the fit time: that is in the top-level ``manifest.json``.
+    - ``selected_columns.json`` — names of the columns kept after the
+      fit-time correlation-cluster reduction. Equals the full schema when
+      no reduction was applied.
+
+    Parameters
+    ----------
+    state : SharedFitState
+        The shared state.
+    root : str or pathlib.Path
+        Folder to write ``shared/`` into.
+
+    Returns
+    -------
+    pathlib.Path
+        The ``shared`` folder.
+    """
+    folder = pathlib.Path(root) / layout.SHARED_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+
+    metadata = dataclasses.asdict(state.metadata)
+    for key in _NOT_SAVED:
+        del metadata[key]
+    write_json(folder / layout.SCHEMA_FILE, dataclasses.asdict(state.schema))
+    write_json(folder / layout.SCALER_FILE, state.scaler_params)
+    write_json(folder / layout.METADATA_FILE, metadata)
+    write_json(
+        folder / layout.SELECTED_COLUMNS_FILE,
+        {"selected_columns": list(state.selected_columns)},
+    )
+
+    logger.debug(
+        f"  shared/ | {len(state.schema.columns)} columns"
+        f" | selected {len(state.selected_columns)}"
+    )
+    return folder
 
 
 def load_shared(root: str | pathlib.Path) -> SharedFitState:
@@ -31,7 +81,7 @@ def load_shared(root: str | pathlib.Path) -> SharedFitState:
     -------
     SharedFitState
     """
-    folder = pathlib.Path(root) / SUBFOLDER
+    folder = pathlib.Path(root) / layout.SHARED_DIR
     if not folder.is_dir():
         raise FileNotFoundError(
             f"Expected shared fit state at {folder}, but the folder does not exist."

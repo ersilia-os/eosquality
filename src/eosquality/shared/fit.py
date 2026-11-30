@@ -78,7 +78,7 @@ def fit_shared(
         schema=schema,
         scaler_params=pipeline_state["scaler_params"],
         metadata=metadata,
-        reference_ids=list(reference.index),
+        reference_ids=reference.index,
         ref_repr=ref_repr,
         selected_columns=selected_columns,
     )

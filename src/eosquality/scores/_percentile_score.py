@@ -21,7 +21,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from eosquality._files import write_json
+from eosquality._files import save_array, write_json
 from eosquality._layout import SELF_AGGREGATES_FILE, STATE_FILE
 from eosquality.schema.infer import validate_against_schema
 from eosquality.scores._base import ScoreComponent, read_json, require_file
@@ -179,7 +179,7 @@ class PercentileScore(ScoreComponent):
 
     def _save_own(self, folder: pathlib.Path) -> None:
         assert self._shared is not None and self._sorted_self_aggregates is not None
-        np.save(folder / SELF_AGGREGATES_FILE, self._sorted_self_aggregates)
+        save_array(folder / SELF_AGGREGATES_FILE, self._sorted_self_aggregates)
         state = {
             "anchor": self._anchor,
             "columns": list(self._shared.selected_columns),

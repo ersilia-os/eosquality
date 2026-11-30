@@ -39,7 +39,6 @@ from eosquality.scores._match_keys import (
     unique_keys,
 )
 from eosquality.scores._training_helpers import QueryFeatures
-from eosquality.shared.state import SharedFitState
 from eosquality.training.state import TrainingFitState
 
 SUBFOLDER = "training_match"
@@ -66,17 +65,13 @@ class TrainingMatch(ScoreComponent):
         self._molecules: np.ndarray | None = None  # sorted unique layers
         self._scaffolds: np.ndarray | None = None
 
-    def fit(
-        self, *, training: TrainingFitState, shared: SharedFitState | None = None
-    ) -> TrainingMatch:
+    def fit(self, *, training: TrainingFitState) -> TrainingMatch:
         """Collect the connectivity layers of every training molecule.
 
         Parameters
         ----------
         training : TrainingFitState
             Training sets of every output column.
-        shared : SharedFitState, optional
-            Unused; accepted for a uniform component interface.
 
         Returns
         -------

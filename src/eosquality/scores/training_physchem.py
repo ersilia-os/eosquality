@@ -46,7 +46,6 @@ from eosquality.scores._training_helpers import (
     QueryFeatures,
     _columns_summary,
 )
-from eosquality.shared.state import SharedFitState
 from eosquality.training.state import TrainingFitState
 from eosquality.utils import console
 from eosquality.utils.logging import logger
@@ -75,17 +74,13 @@ class TrainingPhyschem(ScoreComponent):
         super().__init__()
         self._domains: dict[str, PhyschemDomain] | None = None
 
-    def fit(
-        self, *, training: TrainingFitState, shared: SharedFitState | None = None
-    ) -> TrainingPhyschem:
+    def fit(self, *, training: TrainingFitState) -> TrainingPhyschem:
         """Fit one physchem domain per training column.
 
         Parameters
         ----------
         training : TrainingFitState
             Training sets and their per-column indices.
-        shared : SharedFitState, optional
-            Unused; accepted for a uniform component interface.
 
         Returns
         -------
