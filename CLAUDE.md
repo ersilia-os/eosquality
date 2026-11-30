@@ -23,9 +23,12 @@ ruff check src tests scripts     # lint (org config + bugbear/pyupgrade)
 ruff format src tests scripts    # formatting: ruff format only, no black
 pre-commit install               # runs ruff-check and ruff-format on commit
 pytest -q                        # ~1 min; builds a tiny custom library from tests/fixtures/
-bash scripts/run_all_scores.sh   # refit + score the 5 example models into output/ (~20 min)
+bash scripts/run_all_scores.sh   # refit + score the 5 example models into data/examples/ (~20 min)
+bash scripts/build_quality.sh eos4e40 v1   # pre-fit one Hub model into output/<library>/ (needs isaura)
 conda run -n stylia python scripts/figures/<figure>.py   # writes docs/figures/
 ```
+
+**Storage (eosvc).** `data/` holds the library (`libraries/`, `indices/`), the training sets of pre-fitted models (`training/`) and the examples with their outputs (`examples/{reference,training,query,artifacts,scores}/`). `output/` holds only the store of pre-fitted Hub models, `output/<library>/<eos_id>_<vN>_quality.zip` (one top-level folder `<eos_id>_<vN>/` per zip), named after eosframes' `<eos_id>_<vN>_transformer.json`. See `docs/reference-library.md`.
 
 The package is installed in editable mode. A long `run_all_scores.sh` run imports `src/` at each CLI call, so edits made while it runs leak into later models. Pin a snapshot with `PYTHONPATH=<frozen copy>/src`.
 

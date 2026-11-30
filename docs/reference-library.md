@@ -36,6 +36,50 @@ When an artifact is fit on the canonical library, only its identity is stored, n
 
 When an artifact is fit against a custom library (`library=` in the Python API, or any library whose name is not the canonical id, such as one found through `EOSQUALITY_REFERENCE_LIBRARY_PATH`), the absolute path of that library folder is stored, and the folder must still exist when `run` is called: `ref_match` reads its keys from it. A typicality/extremity-only artifact does not need the library at run time.
 
+## Storage layout
+
+Large files are not in git. They are kept in S3 with [eosvc](https://github.com/ersilia-os/eosvc), under `data/` and `output/` (both public, see `access.json`):
+
+```
+data/
+  libraries/ersilia_reference_library_v0.csv      the library's source CSV (input of `eosquality build`)
+  indices/ersilia_reference_library_v0/           the library folder (what `eosquality setup` downloads)
+  training/training_<eos_id>_<vN>/<column>.csv    training sets of the pre-fitted models
+  examples/                                       the five example models (scripts/run_all_scores.sh)
+    reference/emh_paper_<eos_id>_v1.csv           reference predictions
+    training/training_<eos_id>_v1/<column>.csv    training sets
+    query/<set>_1000_<eos_id>_v1.csv              query sets
+    artifacts/artifacts_<eos_id>_v1/              fitted artifacts
+    scores/scores_<set>_1000_<eos_id>_v1.csv      scores, with their details files and logs
+output/
+  ersilia_reference_library_v0/                   the store of pre-fitted models, and nothing else
+    <eos_id>_<vN>_quality.zip
+```
+
+`data/` holds the library and everything about the examples, including their outputs. `output/` holds only the pre-fitted store.
+
+## Pre-fitted store
+
+`output/<library>/<eos_id>_<vN>_quality.zip` is the pre-fitted quantifier of one Ersilia Model Hub model: one folder per reference library and one file per model version, as in the [eosframes](https://github.com/ersilia-os/eosframes) store of transformers (`<eos_id>_<vN>_transformer.json`). The zip holds one top-level folder, `<eos_id>_<vN>/`, which is the artifacts folder as `fit` writes it (see [diagram.md](diagram.md)). It has the reference scores, and the training scores when the model has training sets in `data/training/`.
+
+**Use.** Download one file, unzip it and pass the folder to `run`:
+
+```bash
+curl -O https://eosvc-public.s3.eu-central-1.amazonaws.com/eosquality/output/ersilia_reference_library_v0/eos4e40_v1_quality.zip
+unzip eos4e40_v1_quality.zip
+eosquality run -i query.csv -a eos4e40_v1 -o quality_eos4e40_v1.csv
+```
+
+Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
+
+**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) and writes the zip. It needs `data/libraries/` and `data/indices/` locally. Publish the result with:
+
+```bash
+eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_quality.zip
+```
+
+Refit and upload again after any change of `format_version` or of the library.
+
 ## Library folder contents
 
 | file | content |

@@ -10,7 +10,7 @@ the reference. Higher training scores mean closer to the training sets. Only
 models fitted with training sets appear in the training figures. The x-range
 of a score is shared down its column.
 
-    python scripts/figures/score_distributions.py [--scores-dir output/]
+    python scripts/figures/score_distributions.py [--scores-dir data/examples/scores/]
 """
 
 import numpy as np

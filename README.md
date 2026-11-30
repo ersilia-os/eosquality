@@ -36,7 +36,7 @@ eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/
 # skip a score: --exclude ref_match
 ```
 
-Please check [Isaura](https://github.com/ersilia-os/isaura) for a large store of pre-calculations across Ersilia models.
+Please check [Isaura](https://github.com/ersilia-os/isaura) for a large store of pre-calculations across Ersilia models. Pre-fitted artifacts of Ersilia Model Hub models are stored as `<eos_id>_<vN>_quality.zip` files; see the [pre-fitted store](docs/reference-library.md#pre-fitted-store).
 
 ### Fitting training sets
 
