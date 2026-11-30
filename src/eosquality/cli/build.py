@@ -26,6 +26,7 @@ from eosquality.cli._common import (
 )
 from eosquality.library.build import build_library
 from eosquality.utils import console
+from eosquality.utils.versions import package_version
 
 
 @click.command(
