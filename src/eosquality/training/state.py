@@ -58,6 +58,26 @@ class TrainingFitState:
     _workdir: tempfile.TemporaryDirectory | None = field(default=None, repr=False)
 
     @property
+    def set_keys(self) -> dict[str, str]:
+        """The distinct training set of each column, as ``"c000"``, ``"c001"``, …
+
+        Columns measured on the same molecules (one screening panel) have the
+        same key: they share an index, a physchem domain and a calibration
+        table. Keys are numbered in column order. Every training score and
+        the saved layout group columns through this one mapping.
+
+        Returns
+        -------
+        dict of str to str
+            Column name → set key.
+        """
+        keys: dict[str, str] = {}  # molecule-set signature → key
+        return {
+            name: keys.setdefault(column.signature, layout.set_key(len(keys)))
+            for name, column in self.columns.items()
+        }
+
+    @property
     def column_names(self) -> list[str]:
         """Output columns with a training set, in order.
 
@@ -139,14 +159,16 @@ def save_training_state(
     folder = pathlib.Path(root) / SUBFOLDER
     folder.mkdir(parents=True, exist_ok=True)
     meta_cols, ids, molecules = {}, {}, {}
-    saved: dict[str, str] = {}  # molecule-set signature → index folder
+    keys = state.set_keys
+    saved: set[str] = set()  # index folders written so far
     # Columns share an index when they have the same fingerprints, which can
     # hide different stereoisomers: each column keeps its own molecule list,
     # stored once per distinct list.
     lists: dict[tuple[str, ...], str] = {}
     for name, column in state.columns.items():
-        if column.signature not in saved:
-            sub = saved[column.signature] = _folder(len(saved))
+        sub = keys[name]
+        if sub not in saved:
+            saved.add(sub)
             target = folder / layout.INDICES_DIR / sub
             source = state.indices[name].index_dir
             if source.resolve() != target.resolve():
@@ -161,10 +183,7 @@ def save_training_state(
         if everything not in lists:
             lists[everything] = f"m{len(lists):03d}"
             molecules[lists[everything]] = list(everything)
-        meta_cols[name] = {
-            "folder": saved[column.signature],
-            "molecules": lists[everything],
-        }
+        meta_cols[name] = {"folder": sub, "molecules": lists[everything]}
         ids[name] = [str(i) for i in column.ids]
     write_json(folder / layout.IDS_FILE, ids)
     write_json(folder / layout.MOLECULES_FILE, molecules)

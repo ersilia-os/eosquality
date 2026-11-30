@@ -12,6 +12,7 @@ import time
 import numpy as np
 from FPSim2 import FPSim2Engine
 from FPSim2.io import create_db_file
+from FPSim2.io.chem import load_molecule, rdmol_to_efp
 from rdkit import __version__ as _RDKIT_VERSION
 
 from eosquality._files import read_json, write_json
@@ -212,8 +213,45 @@ class VectorIndex:
     # Query
     # ------------------------------------------------------------------
 
+    @property
+    def fingerprint_settings(self) -> tuple[int, int]:
+        """Morgan ``(radius, n_bits)`` of this index.
+
+        Returns
+        -------
+        tuple of (int, int)
+        """
+        return int(self._config["radius"]), int(self._config["n_bits"])
+
+    @staticmethod
+    def query_fingerprints(smiles: list[str], radius: int, n_bits: int) -> list:
+        """Fingerprints of query SMILES, exactly as FPSim2 builds them for a search.
+
+        A search given a SMILES parses it and fingerprints it each time. Built
+        once here (with FPSim2's own two functions, so the bits are the same),
+        the fingerprints serve every index of the same settings.
+
+        Parameters
+        ----------
+        smiles : list of str
+            Query SMILES.
+        radius, n_bits : int
+            Morgan settings, see :attr:`fingerprint_settings`.
+
+        Returns
+        -------
+        list of rdkit.DataStructs.ExplicitBitVect
+        """
+        params = {"radius": radius, "fpSize": n_bits}
+        return [rdmol_to_efp(load_molecule(smi), "Morgan", params) for smi in smiles]
+
     def query(
-        self, smiles_list: list[str], k: int, *, show_progress: bool | None = None
+        self,
+        smiles_list: list[str],
+        k: int,
+        *,
+        fingerprints: list | None = None,
+        show_progress: bool | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Top-k most similar indexed molecules of each SMILES.
 
@@ -223,6 +261,9 @@ class VectorIndex:
             Query SMILES.
         k : int
             Neighbours to return.
+        fingerprints : list, optional
+            The queries' fingerprints from :meth:`query_fingerprints` (same
+            order, this index's settings), to skip building them again.
         show_progress : bool, optional
             Draw a progress bar (default: from 25 queries on).
 
@@ -249,7 +290,10 @@ class VectorIndex:
         try:
             for i, smi in enumerate(smiles_list):
                 hits = self._engine.top_k(
-                    smi, k=k, threshold=0.0, n_workers=_QUERY_WORKERS
+                    smi if fingerprints is None else fingerprints[i],
+                    k=k,
+                    threshold=0.0,
+                    n_workers=_QUERY_WORKERS,
                 )
                 if len(hits) < k:
                     raise ValueError(

@@ -13,7 +13,6 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from eosquality.scores._base import ScoreComponent
 from eosquality.scores._match_keys import _flags
 from eosquality.scores._query import QueryFeatures
 
@@ -27,12 +26,13 @@ class MatchRunResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-class MatchScore(ScoreComponent):
+class MatchScore:
     """Connectivity-layer match of a query against a set of known molecules.
 
-    A subclass sets :attr:`PREFIX` (``"ref"`` or ``"trn"``) and provides the
-    known keys (:meth:`_known_keys`) and their counts (``n_molecules``,
-    ``n_scaffolds``).
+    A mixin for a :class:`~eosquality.scores._base.ScoreComponent` of either
+    modality. The class sets :attr:`PREFIX` (``"ref"`` or ``"trn"``) and
+    provides the known keys (:meth:`_known_keys`) and their counts
+    (``n_molecules``, ``n_scaffolds``).
     """
 
     PREFIX: ClassVar[str] = ""

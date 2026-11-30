@@ -26,12 +26,9 @@ from collections.abc import Iterable
 
 import numpy as np
 
+from eosquality.library._layout import CACHE_FILES, HASHES_FILE, MATRIX_FILE
 from eosquality.library.physchem import N_DESCRIPTORS, compute_physchem_raw
 from eosquality.utils.logging import logger
-
-HASHES_FILE = "physchem_hashes.npy"
-MATRIX_FILE = "physchem_raw.npy"
-CACHE_FILES = (HASHES_FILE, MATRIX_FILE)
 
 _loaded: dict[str, PhyschemCache | None] = {}  # library folder → its cache
 

@@ -120,7 +120,3 @@ def main(argv: list[str] | None = None) -> None:
         Command-line arguments, without the program name.
     """
     cli.main(args=argv, prog_name="eosquality")
-
-
-if __name__ == "__main__":
-    main()

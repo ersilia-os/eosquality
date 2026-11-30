@@ -37,8 +37,8 @@ import numpy as np
 import pandas as pd
 
 from eosquality._files import write_json
-from eosquality._layout import STATE_FILE, set_key
-from eosquality.scores._base import ScoreComponent, read_json
+from eosquality._layout import STATE_FILE
+from eosquality.scores._base import TrainingComponent, read_json
 from eosquality.scores._calibration import _cdf_score, q66
 from eosquality.scores._physchem_domain import PhyschemDomain
 from eosquality.scores._query import QueryFeatures
@@ -60,12 +60,10 @@ class TrainingPhyschemRunResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-class TrainingPhyschem(ScoreComponent):
+class TrainingPhyschem(TrainingComponent):
     """Per-column physchem k-NN distance against the training sets."""
 
     NAME = SUBFOLDER
-    USES_SHARED = False  # X only: needs the training sets, not the reference
-    USES_TRAINING = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -127,7 +125,7 @@ class TrainingPhyschem(ScoreComponent):
         TrainingPhyschemRunResult
         """
         self._check_fitted()
-        assert self._domains is not None and self._training is not None
+        assert self._domains is not None
         if features is None:
             features = QueryFeatures.from_frame(query)
         rows, names = features.rows, list(self._domains)
@@ -137,14 +135,15 @@ class TrainingPhyschem(ScoreComponent):
         calibrated = np.full(shape, np.nan)
         if len(features.smiles):
             physchem = features.physchem
-            measured: dict[int, np.ndarray] = {}  # columns sharing a domain
+            keys = self.training_.set_keys
+            measured: dict[str, np.ndarray] = {}  # one measure per distinct set
             for j, name in enumerate(names):
                 domain = self._domains[name]
-                if id(domain) not in measured:
-                    measured[id(domain)] = domain.measure(
-                        physchem, self._training.columns[name].rows_of(features.smiles)
+                if keys[name] not in measured:
+                    measured[keys[name]] = domain.measure(
+                        physchem, self.training_.columns[name].rows_of(features.smiles)
                     )
-                distance = measured[id(domain)]
+                distance = measured[keys[name]]
                 raw[rows, j] = distance
                 calibrated[rows, j] = _cdf_score(distance, domain.sorted_distances)
         summary_distance = q66(raw)
@@ -169,27 +168,19 @@ class TrainingPhyschem(ScoreComponent):
 
     def _save_own(self, folder: pathlib.Path) -> None:
         assert self._domains is not None
-        saved: dict[int, str] = {}  # id of a domain → its file
-        files: dict[str, str] = {}
-        for name, domain in self._domains.items():
-            if id(domain) not in saved:
-                saved[id(domain)] = f"{set_key(len(saved))}.npz"
-                domain.save(folder / saved[id(domain)])
-            files[name] = saved[id(domain)]
+        # One domain per distinct training set, in one file each.
+        files = {name: f"{key}.npz" for name, key in self.training_.set_keys.items()}
+        for file in dict.fromkeys(files.values()):
+            first = next(name for name in self._domains if files[name] == file)
+            self._domains[first].save(folder / file)
         write_json(
             folder / STATE_FILE, {"columns": list(self._domains), "files": files}
         )
 
     def _load_own(self, folder: pathlib.Path) -> None:
-        assert self._training is not None
         state = read_json(folder / STATE_FILE, self.NAME)
         names = state["columns"]
-        unknown = set(names) - set(self._training.column_names)
-        if unknown:
-            raise ValueError(
-                f"{SUBFOLDER}/state.json has columns {sorted(unknown)} that are not "
-                "in training_sets/metadata.json."
-            )
+        self._check_columns(names, self.training_.column_names, STATE_FILE)
         loaded: dict[str, PhyschemDomain] = {}
         for file in dict.fromkeys(state["files"][name] for name in names):
             loaded[file] = PhyschemDomain.load(folder / file)

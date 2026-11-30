@@ -40,8 +40,8 @@ import numpy as np
 import pandas as pd
 
 from eosquality._files import save_arrays, write_json
-from eosquality._layout import LOO_FILE, STATE_FILE, set_key
-from eosquality.scores._base import ScoreComponent, read_json, require_file
+from eosquality._layout import LOO_FILE, STATE_FILE
+from eosquality.scores._base import TrainingComponent, read_json, require_file
 from eosquality.scores._calibration import _cdf_score, _sorted_finite, q66
 from eosquality.scores._query import QueryFeatures, query_keys
 from eosquality.scores._training_helpers import (
@@ -80,12 +80,10 @@ class TrainingDistanceRunResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-class TrainingDistance(ScoreComponent):
+class TrainingDistance(TrainingComponent):
     """Per-column mean Morgan distance to the k nearest training molecules."""
 
     NAME = SUBFOLDER
-    USES_SHARED = False  # X only: needs the training sets, not the reference
-    USES_TRAINING = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -139,14 +137,14 @@ class TrainingDistance(ScoreComponent):
             Whole-model calibrated and raw distances, details and metadata.
         """
         self._check_fitted()
-        assert self._training is not None and self._k is not None
+        assert self._k is not None
         assert self._loo is not None
         if features is None:
             features = QueryFeatures.from_frame(query)
         idx = list(query.index)
         keys = query_keys(query)
         rows = features.rows
-        names = self._training.column_names
+        names = self.training_.column_names
         raw = np.full((len(query), len(names)), np.nan)
         calibrated = np.full_like(raw, np.nan)
         in_train = np.zeros(raw.shape, dtype=bool)
@@ -170,7 +168,7 @@ class TrainingDistance(ScoreComponent):
             index=idx,
         )
         neighbour_columns = _neighbours(
-            [self._training.columns[n] for n in names], neighbours
+            [self.training_.columns[n] for n in names], neighbours
         )
         # By position, not by label: a query index may repeat its labels.
         for name, values in neighbour_columns.items():
@@ -201,22 +199,22 @@ class TrainingDistance(ScoreComponent):
         in_training (n, n_columns), neighbours)``, where ``neighbours`` holds
         one ``(distances (n, k), training indices (n, k))`` pair per column.
         """
-        assert self._training is not None and self._k is not None
+        assert self._k is not None
         assert self._loo is not None
         if not isinstance(features, QueryFeatures):
             features = QueryFeatures(features)
-        names = self._training.column_names
+        names = self.training_.column_names
         raw = np.full((len(features.smiles), len(names)), np.nan)
         calibrated = np.full_like(raw, np.nan)
         in_train = np.zeros(raw.shape, dtype=bool)
         neighbours = []
         for j, name in enumerate(names):
             dist, nn_idx, hit = features.nearest(
-                self._training.indices[name], self._k[name]
+                self.training_.indices[name], self._k[name]
             )
             raw[:, j] = dist.mean(axis=1)
             calibrated[:, j] = _cdf_score(raw[:, j], self._loo[name])
-            in_train[:, j] = hit | self._training.columns[name].contains(
+            in_train[:, j] = hit | self.training_.columns[name].contains(
                 features.smiles
             )
             neighbours.append((dist, nn_idx))
@@ -225,17 +223,11 @@ class TrainingDistance(ScoreComponent):
     def _save_own(self, folder: pathlib.Path) -> None:
         assert self._columns is not None and self._k is not None
         assert self._loo is not None
-        assert self._training is not None
         # The columns of one panel share an index, hence a table: save it once.
-        keys: dict[int, str] = {}  # id of an index → its table
-        tables: dict[str, str] = {}
+        tables = self.training_.set_keys
         arrays: dict[str, np.ndarray] = {}
         for name in self._columns:
-            index = self._training.indices[name]
-            if id(index) not in keys:
-                keys[id(index)] = set_key(len(keys))
-                arrays[keys[id(index)]] = _narrowed(self._loo[name])
-            tables[name] = keys[id(index)]
+            arrays.setdefault(tables[name], _narrowed(self._loo[name]))
         save_arrays(folder / LOO_FILE, arrays)
         write_json(
             folder / STATE_FILE,
@@ -243,14 +235,9 @@ class TrainingDistance(ScoreComponent):
         )
 
     def _load_own(self, folder: pathlib.Path) -> None:
-        assert self._training is not None
         state = read_json(folder / STATE_FILE, self.NAME)
         names = state["columns"]
-        if names != self._training.column_names:
-            raise ValueError(
-                "training_distance/state.json columns do not match "
-                "training_sets/metadata.json."
-            )
+        self._check_columns(names, self.training_.column_names, STATE_FILE)
         with np.load(require_file(folder / LOO_FILE, self.NAME)) as npz:
             loaded = {key: npz[key].astype(np.float64) for key in npz.files}
         self._loo = {n: loaded[state["tables"][n]] for n in names}
@@ -276,18 +263,6 @@ class TrainingDistance(ScoreComponent):
         str
         """
         return f"leave-one-out tables for {K_NEIGHBORS}-NN distances"
-
-    @property
-    def training_(self) -> TrainingFitState:
-        """The training sets the distances are computed against.
-
-        Returns
-        -------
-        TrainingFitState
-        """
-        self._check_fitted()
-        assert self._training is not None
-        return self._training
 
 
 def _neighbours(columns, neighbours) -> dict[str, list]:

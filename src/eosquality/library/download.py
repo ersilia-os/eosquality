@@ -3,14 +3,13 @@
 The library is not shipped in the wheel: ``eosquality setup`` fetches it into a
 user cache (``~/.eosquality/``). The maintainer side uses ``eosvc`` to push
 updates to S3; at runtime plain HTTPS is enough for public objects.
-:func:`ensure_library_downloaded` fetches every file in ``_LIBRARY_FILES`` into
+:func:`ensure_library_downloaded` fetches every file in ``REQUIRED_FILES`` (and the cache files) into
 a temporary folder, checks the library identity, and only then moves the
 folder into the cache, so a failed download never leaves a half-populated one.
 """
 
 from __future__ import annotations
 
-import json
 import pathlib
 import shutil
 import tempfile
@@ -27,18 +26,12 @@ from rich.progress import (
     TransferSpeedColumn,
 )
 
-from eosquality.utils import console
-
-# Files that make up a complete reference library folder. Must stay in sync
-# with what ``eosquality build`` emits: the library SMILES, its identity and
-# the connectivity keys that ``ref_match`` / ``ref_scaffold`` look up.
-_LIBRARY_FILES: tuple[str, ...] = (
-    "smiles.csv",
-    "metadata.json",
-    "connectivity_keys.npz",
+from eosquality.library._layout import CACHE_FILES, METADATA_FILE, REQUIRED_FILES
+from eosquality.library.identity import (  # re-exported: its historical home
+    is_library_cached_and_valid,
+    read_library_name,
 )
-# Fetched too, but optional at run time: a library without them still works.
-_CACHE_FILES: tuple[str, ...] = ("physchem_hashes.npy", "physchem_raw.npy")
+from eosquality.utils import console
 
 _CHUNK_BYTES = 256 * 1024
 # Per-socket-operation timeout; a stalled connection fails instead of hanging.
@@ -113,9 +106,9 @@ def _fetch_verified(url: str, tmp_dir: pathlib.Path, expected_library_id: str) -
         console=console.console,
         transient=True,
     ) as progress:
-        for filename in (*_LIBRARY_FILES, *_CACHE_FILES):
+        for filename in (*REQUIRED_FILES, *CACHE_FILES):
             total += _download_one(f"{url}/{filename}", tmp_dir / filename, progress)
-    fetched_id = _read_library_name(tmp_dir / "metadata.json")
+    fetched_id = read_library_name(tmp_dir / METADATA_FILE)
     if fetched_id != expected_library_id:
         raise LibraryDownloadError(
             f"Downloaded reference library has library_name {fetched_id!r} but "
@@ -157,32 +150,3 @@ def _download_one(src: str, dst: pathlib.Path, progress: Progress) -> int:
             "Run the command again."
         )
     return written
-
-
-def is_library_cached_and_valid(
-    library_dir: pathlib.Path, expected_library_id: str
-) -> bool:
-    """Whether every expected file is present and the library identity matches.
-
-    Parameters
-    ----------
-    library_dir : pathlib.Path
-        Candidate library folder.
-    expected_library_id : str
-        Required ``library_name`` in its ``metadata.json``.
-
-    Returns
-    -------
-    bool
-    """
-    if not all((library_dir / name).is_file() for name in _LIBRARY_FILES):
-        return False
-    try:
-        return _read_library_name(library_dir / "metadata.json") == expected_library_id
-    except (OSError, ValueError):
-        return False
-
-
-def _read_library_name(metadata_path: pathlib.Path) -> str:
-    with open(metadata_path) as f:
-        return str(json.load(f).get("library_name", ""))

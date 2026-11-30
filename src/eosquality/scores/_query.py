@@ -72,6 +72,7 @@ class QueryFeatures:
         self._physchem: np.ndarray | None = None
         self._layers: tuple[np.ndarray, np.ndarray] | None = None
         self._nearest: dict[str, tuple[int, tuple]] = {}
+        self._fingerprints: dict[tuple[int, int], list] = {}  # by Morgan settings
 
     @classmethod
     def from_frame(cls, query: pd.DataFrame) -> QueryFeatures:
@@ -147,14 +148,25 @@ class QueryFeatures:
         key = str(vi.index_dir)  # one index per training column
         cached = self._nearest.get(key)
         if cached is None or cached[0] < k:
-            cached = (k, _nearest_training(vi, self.smiles, k))
+            cached = (k, _nearest_training(vi, self.smiles, k, self._fps(vi)))
             self._nearest[key] = cached
         dist, nn, hit = cached[1]
         return dist[:, :k], nn[:, :k], hit
 
+    def _fps(self, vi: VectorIndex) -> list:
+        """The query fingerprints for ``vi``, built once per Morgan setting."""
+        settings = vi.fingerprint_settings
+        if settings not in self._fingerprints:
+            self._fingerprints[settings] = vi.query_fingerprints(self.smiles, *settings)
+        return self._fingerprints[settings]
 
-def _nearest_training(vi: VectorIndex, query_smiles: list[str], k: int):
+
+def _nearest_training(
+    vi: VectorIndex, query_smiles: list[str], k: int, fingerprints: list | None = None
+):
     """Top-k training neighbours of standardised SMILES (see ``QueryFeatures``).
+
+    ``fingerprints`` are the queries' fingerprints when already built.
 
     The index is searched for ``k + 1`` and one entry per query is dropped: the
     query's own entry when it is a training molecule (the same standardised
@@ -164,7 +176,7 @@ def _nearest_training(vi: VectorIndex, query_smiles: list[str], k: int):
     n = len(query_smiles)
     if not n:
         return np.zeros((0, k)), np.zeros((0, k), dtype=np.int64), np.zeros(0, bool)
-    dist, nn = vi.query(query_smiles, k=k + 1)
+    dist, nn = vi.query(query_smiles, k=k + 1, fingerprints=fingerprints)
     dist = dist.astype(np.float64)
     library = vi.smiles
     drop = np.full(n, k, dtype=np.int64)

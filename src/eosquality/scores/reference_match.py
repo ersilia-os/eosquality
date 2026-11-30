@@ -30,7 +30,7 @@ import pandas as pd
 from eosquality._files import write_json
 from eosquality._layout import STATE_FILE
 from eosquality.library.reference import ReferenceLibrary
-from eosquality.scores._base import read_json
+from eosquality.scores._base import ReferenceComponent, read_json
 from eosquality.scores._match import MatchRunResult, MatchScore
 from eosquality.shared.state import SharedFitState
 
@@ -41,7 +41,7 @@ class ReferenceMatchRunResult(MatchRunResult):
     """Result returned by :meth:`ReferenceMatch.run`."""
 
 
-class ReferenceMatch(MatchScore):
+class ReferenceMatch(MatchScore, ReferenceComponent):
     """Connectivity-layer match of a query against the reference library."""
 
     NAME = SUBFOLDER
@@ -91,8 +91,7 @@ class ReferenceMatch(MatchScore):
     def _resolve_library(self) -> ReferenceLibrary:
         """The library bound at fit time, or the one the artifacts name."""
         if self._library is None:
-            assert self._shared is not None
-            meta = self._shared.metadata
+            meta = self.shared_.metadata
             self._library = ReferenceLibrary.load(meta.library_path or None)
             if not meta.library_path and self._library.library_name != meta.library_id:
                 from eosquality.exceptions import IncompatibleArtifactsError

@@ -43,8 +43,8 @@ def build_library(smiles: list[str], output: str | pathlib.Path, name: str) -> N
     import pandas as pd
     from rdkit import __version__ as rdkit_version
 
+    from eosquality.library._layout import KEYS_FILE, METADATA_FILE, SMILES_FILE
     from eosquality.library.physchem_cache import write_cache
-    from eosquality.library.reference import KEYS_FILE, METADATA_FILE, SMILES_FILE
     from eosquality.scores._match_keys import _layers, save_keys, unique_keys
     from eosquality.utils.smiles import standardize_all
 
