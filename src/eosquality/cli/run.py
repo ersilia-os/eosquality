@@ -189,7 +189,7 @@ def _run(input_path, artifacts, output, details) -> None:
         logger.info(f"run | {input_path} against {artifacts} → {output}")
         query = _read_query(input_path)
         eq = _load_artifacts(artifacts)
-        eos_id, version = eq._model_id()
+        eos_id, version = eq.model_
         if (eos_id, version) != named:
             raise CliError(
                 f"the names say {named[0]} {named[1]}, but the artifacts in "

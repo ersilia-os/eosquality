@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import importlib.metadata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import pandas as pd
 
 from eosquality.schema.infer import ERSILIA_METADATA_COLUMNS
+from eosquality.utils.versions import package_version
 
 # On-disk artifact format. Bump whenever saved files change meaning or
 # layout so older artifacts fail at load with a clear "refit" message
@@ -57,10 +57,6 @@ def compute_metadata(df: pd.DataFrame, eos_id: str, version: str) -> FitMetadata
         for c in df.columns
         if c not in ERSILIA_METADATA_COLUMNS and pd.api.types.is_numeric_dtype(df[c])
     ]
-    try:
-        eq_version = importlib.metadata.version("eosquality")
-    except importlib.metadata.PackageNotFoundError:
-        eq_version = "unknown"
     return FitMetadata(
         eos_id=eos_id,
         version=version,
@@ -68,5 +64,5 @@ def compute_metadata(df: pd.DataFrame, eos_id: str, version: str) -> FitMetadata
         n_features=len(columns),
         columns=columns,
         fit_timestamp=datetime.now(tz=UTC).isoformat(),
-        eosquality_version=eq_version,
+        eosquality_version=package_version(),
     )

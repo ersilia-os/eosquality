@@ -21,6 +21,7 @@ from eosquality._registry import (
     ALL_SCORES,
     DEFAULT_MAX_FEATURES,
     LIBRARY_USERS,
+    SCORE_NAMES,
     SCORE_ORDER,
     TRAINING_ORDER,
     split_exclude,
@@ -148,8 +149,7 @@ class ErsiliaQuality:
         # Training sets first: with a reference, they decide its columns.
         reference, training_columns = _load_training_first(reference, training_sets)
         if reference is not None:
-            _reference_modality.fit_reference(
-                self,
+            self._shared, components = _reference_modality.fit_reference(
                 reference,
                 eos_id=eos_id,
                 version=version,
@@ -157,18 +157,19 @@ class ErsiliaQuality:
                 scores=[c for c in SCORE_ORDER if c not in skip_reference],
                 max_features=max_features,
             )
+            self._assign(components)
         if training_columns is not None:
             selected = _training_modality.select_training_columns(
                 training_columns, self._shared, max_features
             )
-            _training_modality.fit_training_modality(
-                self,
+            self._training, components = _training_modality.fit_training_modality(
                 selected,
                 eos_id=eos_id,
                 version=version,
-                skip=skip_training,
+                scores=[c for c in TRAINING_ORDER if c not in skip_training],
                 n_loaded=len(training_columns),
             )
+            self._assign(components)
         self.is_fitted_ = True
         self._log_fit_done(t_start)
         return self
@@ -221,11 +222,10 @@ class ErsiliaQuality:
             _warn_invalid_smiles(query, features)
         if self._shared is not None:
             reference_details = _reference_modality.run_reference(
-                self, query, components, columns, metadata, features
+                self._shared, query, components, columns, metadata, features
             )
-
         training_details = _training_modality.run_training(
-            self, query, columns, metadata, features
+            training_components, query, columns, metadata, features
         )
 
         scores_df = pd.DataFrame(columns, index=list(query.index))
@@ -339,6 +339,33 @@ class ErsiliaQuality:
         ]
 
     @property
+    def model_(self) -> tuple[str, str]:
+        """The model the scores were fitted for.
+
+        Returns
+        -------
+        tuple of (str, str)
+            ``(eos_id, version)``, e.g. ``("eos4e40", "v1")``.
+        """
+        self._check_fitted()
+        if self._shared is not None:
+            return self._shared.metadata.eos_id, self._shared.metadata.version
+        assert self._training is not None
+        return self._training.eos_id, self._training.version
+
+    @property
+    def scores_(self) -> list[str]:
+        """Fitted scores, by public name, in output order.
+
+        Returns
+        -------
+        list of str
+            E.g. ``["ref_typicality", "ref_extremity", "ref_match", "trn_tanimoto"]``.
+        """
+        self._check_fitted()
+        return [SCORE_NAMES[n] for n in self._component_names()]
+
+    @property
     def metadata_(self):
         """Provenance and dataset statistics of the reference fit.
 
@@ -375,7 +402,7 @@ class ErsiliaQuality:
 
     def _log_fit_done(self, t_start: float) -> None:
         """Log the ``Fit complete`` line with the fitted scores and the elapsed time."""
-        fitted = list(self._components()) + list(self._training_components())
+        fitted = self._component_names()
         logger.success(
             f"Fit complete | {len(fitted)} score(s) [{', '.join(fitted)}] | "
             f"{time.perf_counter() - t_start:.2f}s"
@@ -422,13 +449,14 @@ class ErsiliaQuality:
             if getattr(self, name) is not None
         }
 
-    def _model_id(self) -> tuple[str, str]:
-        """``(eos_id, version)`` from whichever modality is fitted ("" if none)."""
-        if self._shared is not None:
-            return self._shared.metadata.eos_id, self._shared.metadata.version
-        if self._training is not None:
-            return self._training.eos_id, self._training.version
-        return "", ""
+    def _component_names(self) -> list[str]:
+        """Names of the fitted components of both modalities, in canonical order."""
+        return list(self._components()) + list(self._training_components())
+
+    def _assign(self, components: dict[str, Any]) -> None:
+        """Store fitted or loaded components under their attribute names."""
+        for name, component in components.items():
+            setattr(self, name, component)
 
 
 # ---------------------------------------------------------------------------

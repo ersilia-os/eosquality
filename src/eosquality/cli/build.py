@@ -27,6 +27,7 @@ from eosquality.cli._common import (
     verbose_option,
 )
 from eosquality.utils import console
+from eosquality.utils.versions import package_version
 
 
 @click.command(
@@ -114,16 +115,6 @@ def _read_library(input_path: str, max_samples: int | None) -> list[str]:
     return smiles[:max_samples] if max_samples else smiles
 
 
-def _package_version() -> str:
-    """Installed eosquality version, or ``"unknown"``."""
-    import importlib.metadata
-
-    try:
-        return importlib.metadata.version("eosquality")
-    except importlib.metadata.PackageNotFoundError:
-        return "unknown"
-
-
 def build_library(smiles: list[str], output: str | pathlib.Path, name: str) -> None:
     """Write a library folder: SMILES, metadata, match keys and physchem cache.
 
@@ -182,7 +173,7 @@ def build_library(smiles: list[str], output: str | pathlib.Path, name: str) -> N
                     "n_scaffold_keys": int(len(scaffold_keys)),
                     "n_physchem": n_physchem,
                     "rdkit_version": rdkit_version,
-                    "eosquality_version": _package_version(),
+                    "eosquality_version": package_version(),
                     "build_timestamp": datetime.now(tz=UTC).isoformat(),
                     "library_name": name,
                 },

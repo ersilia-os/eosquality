@@ -23,8 +23,7 @@ from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from eosquality import _files
-from eosquality.shared.load import load_shared
-from eosquality.shared.save import save_shared
+from eosquality.shared.io import load_shared, save_shared
 from eosquality.shared.state import SharedFitState
 
 
@@ -144,7 +143,7 @@ class ScoreComponent:
 
             training = load_training_state(root)
         instance = cls()
-        instance._shared = shared
+        instance._shared = shared if cls.USES_SHARED else None
         instance._training = training if cls.USES_TRAINING else None
         instance._load_own(folder)
         instance._check_fitted()

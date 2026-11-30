@@ -49,34 +49,20 @@ def read_json(path: pathlib.Path) -> Any:
         return json.load(f)
 
 
-def write_lines(path: pathlib.Path, lines: list[str]) -> None:
-    """Write one string per line (UTF-8, ``\\n``); for SMILES, which have no line breaks.
+def save_array(path: pathlib.Path, array: Any) -> None:
+    """Write one array as ``.npy`` (the bytes of ``numpy.save``; nothing pickled).
 
     Parameters
     ----------
     path : pathlib.Path
-        Target file.
-    lines : list of str
-        The strings, in order.
+        Target ``.npy`` file.
+    array : array-like
+        The array.
     """
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.writelines(f"{line}\n" for line in lines)
+    import numpy as np
 
-
-def read_lines(path: pathlib.Path) -> list[str]:
-    """Read the strings written by :func:`write_lines`.
-
-    Parameters
-    ----------
-    path : pathlib.Path
-        File written by :func:`write_lines`.
-
-    Returns
-    -------
-    list of str
-    """
-    with open(path, encoding="utf-8", newline="\n") as f:
-        return f.read().splitlines()
+    with open(path, "wb") as f:
+        np.lib.format.write_array(f, np.asanyarray(array), allow_pickle=False)
 
 
 def save_arrays(path: pathlib.Path, arrays: dict[str, Any]) -> None:

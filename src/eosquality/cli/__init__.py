@@ -37,20 +37,13 @@ build a non-canonical library for internal testing and fit against it::
     EOSQUALITY_REFERENCE_LIBRARY_PATH=/tmp/lib/ eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip
 """
 
-import importlib.metadata
-
 import click
 
 from eosquality.cli.build import build
 from eosquality.cli.fit import fit
 from eosquality.cli.run import run
 from eosquality.cli.setup import setup
-
-try:
-    _VERSION = importlib.metadata.version("eosquality")
-except importlib.metadata.PackageNotFoundError:
-    _VERSION = "unknown"
-
+from eosquality.utils.versions import package_version
 
 # Commands for maintainers, listed in their own help block.
 DEVELOPER_COMMANDS = ("build",)
@@ -106,7 +99,7 @@ class _SectionedGroup(click.Group):
     help="Assess the quality of Ersilia model predictions.",
     context_settings={"help_option_names": ["-h", "--help"]},
 )
-@click.version_option(_VERSION, prog_name="eosquality")
+@click.version_option(package_version(), prog_name="eosquality")
 def cli() -> None:
     """Every subcommand prints curated progress (``-v`` adds DEBUG logs)."""
 

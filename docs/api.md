@@ -60,6 +60,8 @@ eq = ErsiliaQuality.load("eos4e40_v1_domain.zip")
 
 **Post-fit attributes.**
 - `modalities_`: `["reference"]`, `["training"]` or both.
+- `model_`: `(eos_id, version)` the scores were fitted for.
+- `scores_`: the fitted scores by public name, in output order.
 - `reference_typicality_`, `reference_extremity_`.
 - `schema_`, `metadata_`, `shared_` (reference modality only).
 

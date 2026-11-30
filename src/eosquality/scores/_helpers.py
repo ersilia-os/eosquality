@@ -206,8 +206,8 @@ def _reference_repr(shared: SharedFitState, reference: pd.DataFrame) -> np.ndarr
     ref_repr = shared.ref_repr
     if (
         ref_repr is not None
-        and ref_repr.shape[0] == len(reference)
-        and list(reference.index) == list(shared.reference_ids)
+        and shared.reference_ids is not None
+        and reference.index.equals(shared.reference_ids)
     ):
         return ref_repr
     return _make_query_repr(shared, reference)
