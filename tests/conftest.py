@@ -61,6 +61,19 @@ def _cached_descriptors():
     physchem._compute_one = original
 
 
+@pytest.fixture(autouse=True)
+def _no_user_library(tmp_path_factory, monkeypatch):
+    """Hide the developer's own ``~/.eosquality`` library from every test.
+
+    A machine where ``eosquality setup`` has run would otherwise resolve the
+    canonical library (and its 1.2 GB physchem cache) in tests that expect none.
+    """
+    from eosquality.library import identity
+
+    empty = tmp_path_factory.mktemp("user_cache")
+    monkeypatch.setattr(identity, "user_cache_dir", lambda: empty)
+
+
 @pytest.fixture(scope="session")
 def make_outputs():
     return model_outputs

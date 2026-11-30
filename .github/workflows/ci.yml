@@ -28,6 +28,8 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    # The suite takes about a minute; a stalled or throttled job fails here.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -41,8 +43,13 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install
         run: pip install -e ".[dev]"
+      - name: Machine
+        run: |
+          nproc
+          grep -m1 "model name" /proc/cpuinfo
+          pip freeze
       - name: Test
-        run: pytest -q
+        run: pytest -q --durations=15
 
   package:
     runs-on: ubuntu-latest
