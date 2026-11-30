@@ -20,7 +20,7 @@ from eosquality.cli._common import (
 )
 from eosquality.exceptions import ArtifactIntegrityError, IncompatibleArtifactsError
 from eosquality.utils import console
-from eosquality.utils.identifiers import model_from_names
+from eosquality.utils.identifiers import model_from_names, package_stem
 from eosquality.utils.logging import logger
 
 if TYPE_CHECKING:  # heavy imports happen inside the command, not at CLI start-up
@@ -89,7 +89,7 @@ def _load_artifacts(path: str) -> ErsiliaQuality:
     "-a",
     required=True,
     metavar="PATH",
-    help="Artifacts folder from 'fit'.",
+    help="Artifacts file from 'fit', <eos_id>_<vN>_domain.zip.",
 )
 @click.option(
     "--output", "-o", required=True, metavar="CSV", help="Scores CSV to write (.csv)."
@@ -119,7 +119,7 @@ def run(
     input_path : str
         Query CSV.
     artifacts : str
-        Fitted artifacts folder.
+        Fitted artifacts file.
     output : str
         Scores CSV path (must not exist).
     details : bool
@@ -166,13 +166,20 @@ def _check_details_paths(eq, details_path, reference_details) -> None:
 def _run(input_path, artifacts, output, details) -> None:
     """Body of ``eosquality run`` (see :func:`run`)."""
     try:
-        named = model_from_names({"--artifacts": artifacts, "--output": output})
+        named = model_from_names(
+            {"--artifacts": package_stem(artifacts), "--output": output}
+        )
     except ValueError as exc:
         raise CliError(str(exc)) from exc
     if pathlib.Path(output).suffix.lower() != ".csv":
         raise CliError(f"--output must be a .csv file (got '{output}').")
-    if not pathlib.Path(artifacts).is_dir():
-        raise CliError(f"artifacts folder '{artifacts}' does not exist.")
+    if pathlib.Path(artifacts).is_dir():
+        raise CliError(
+            f"'{artifacts}' is a folder; artifacts are one '..._domain.zip' file "
+            "(refit folders written by earlier versions)."
+        )
+    if not pathlib.Path(artifacts).is_file():
+        raise CliError(f"artifacts file '{artifacts}' does not exist.")
     require_new_path(output)
     started = time.perf_counter()
     details_path = sibling_path(output, ".training_details.csv")

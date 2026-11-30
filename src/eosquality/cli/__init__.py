@@ -16,8 +16,8 @@ from ``$EOSQUALITY_REFERENCE_LIBRARY_PATH`` → ``./data/indices/<library>/``
 → ``~/.eosquality/indices/<library>/``. Fetch it once with
 ``eosquality setup``; after that the usual path is fit then run::
 
-    eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/ [-t training_eos4e40_v1/]
-    eosquality run -i query_eos4e40_v1.csv -a artifacts_eos4e40_v1/ -o quality_eos4e40_v1.csv
+    eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip [-t training_eos4e40_v1/]
+    eosquality run -i query_eos4e40_v1.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 
 File and folder names carry the model: ``[prefix_]<eos_id>_<version>``.
 
@@ -34,7 +34,7 @@ Use it to produce a new canonical library for the next major release, or to
 build a non-canonical library for internal testing and fit against it::
 
     eosquality build --input library.csv --output /tmp/lib/ --name my_test_library
-    EOSQUALITY_REFERENCE_LIBRARY_PATH=/tmp/lib/ eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/
+    EOSQUALITY_REFERENCE_LIBRARY_PATH=/tmp/lib/ eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip
 """
 
 import importlib.metadata

@@ -3,7 +3,7 @@ import pathlib
 
 import pandas as pd
 import pytest
-from conftest import resign
+from conftest import edit_package, package_json, package_members
 
 from eosquality.cli import main
 
@@ -33,7 +33,7 @@ def files(tmp_path, reference, query, library, monkeypatch):
     return {
         "reference": str(ref),
         "query": str(q),
-        "artifacts": str(tmp_path / "artifacts_eos0aaa_v1"),
+        "artifacts": str(tmp_path / "eos0aaa_v1_domain.zip"),
         "output": str(tmp_path / "quality_eos0aaa_v1.csv"),
         "tmp": tmp_path,
     }
@@ -56,7 +56,7 @@ def test_fit_and_run(files, query):
 
 
 def test_fit_refuses_existing_artifacts_with_reference(files):
-    (files["tmp"] / "artifacts_eos0aaa_v1").mkdir()
+    (files["tmp"] / "eos0aaa_v1_domain.zip").mkdir()
     assert _run(["fit", "-r", files["reference"], "-a", files["artifacts"]]) == 1
 
 
@@ -88,7 +88,7 @@ def test_fit_with_training_and_details(files, query, training_dir):
 
 
 def test_training_only_and_no_adding_later(files, training_dir, capsys):
-    only = str(files["tmp"] / "training_only_eos0aaa_v1")
+    only = str(files["tmp"] / "training_only_eos0aaa_v1_domain.zip")
     assert _run(["fit", "-t", str(training_dir), "-a", only]) == 0
     out = str(files["tmp"] / "s_eos0aaa_v1.csv")
     assert _run(["run", "-i", files["query"], "-a", only, "-o", out]) == 0
@@ -114,9 +114,11 @@ def test_fit_argument_errors(files, training_dir, capsys):
 
 def test_names_must_carry_the_same_model(files, training_dir, capsys):
     ref = files["reference"]
-    assert _run(["fit", "-r", ref, "-a", str(files["tmp"] / "artifacts")]) == 1
+    assert (
+        _run(["fit", "-r", ref, "-a", str(files["tmp"] / "artifacts_domain.zip")]) == 1
+    )
     assert "noEOSidentifier" in _err(capsys)
-    other = str(files["tmp"] / "artifacts_eos7m30_v1")
+    other = str(files["tmp"] / "eos7m30_v1_domain.zip")
     assert _run(["fit", "-r", ref, "-a", other]) == 1
     assert "disagreeonthemodel" in _err(capsys)
     unversioned = files["tmp"] / "reference_eos0aaa.csv"
@@ -128,8 +130,8 @@ def test_names_must_carry_the_same_model(files, training_dir, capsys):
 def test_run_refuses_artifacts_of_another_model(files, capsys):
     fit = ["fit", "-r", files["reference"], "-a", files["artifacts"]]
     assert _run([*fit, "--exclude", "ref_match"]) == 0
-    renamed = files["tmp"] / "artifacts_eos9zzz_v1"
-    (files["tmp"] / "artifacts_eos0aaa_v1").rename(renamed)
+    renamed = files["tmp"] / "eos9zzz_v1_domain.zip"
+    (files["tmp"] / "eos0aaa_v1_domain.zip").rename(renamed)
     q = files["tmp"] / "query_eos9zzz_v1.csv"
     pd.read_csv(files["query"]).to_csv(q, index=False)
     out = str(files["tmp"] / "quality_eos9zzz_v1.csv")
@@ -141,8 +143,8 @@ def test_fit_and_run_write_log_files(files):
     fit = ["fit", "-r", files["reference"], "-a", files["artifacts"]]
     assert _run([*fit, "--exclude", "ref_match"]) == 0
     # Next to the artifacts, not inside: the log names this machine's paths.
-    fit_log = (files["tmp"] / "artifacts_eos0aaa_v1.log").read_text()
-    assert not list((files["tmp"] / "artifacts_eos0aaa_v1").glob("*.log"))
+    fit_log = (files["tmp"] / "eos0aaa_v1_domain.log").read_text()
+    assert not [m for m in package_members(files["artifacts"]) if m.endswith(".log")]
     assert "| INFO     | eosquality." in fit_log
     assert "[eosframes]" not in fit_log and "eosframes" in fit_log  # routed
     run = ["run", "-i", files["query"], "-a", files["artifacts"], "-o", files["output"]]
@@ -152,7 +154,7 @@ def test_fit_and_run_write_log_files(files):
 
 
 def test_query_name_needs_no_model(files, training_dir, query):
-    only = str(files["tmp"] / "training_only_eos0aaa_v1")
+    only = str(files["tmp"] / "training_only_eos0aaa_v1_domain.zip")
     assert _run(["fit", "-t", str(training_dir), "-a", only]) == 0
     plain = files["tmp"] / "drugs.csv"  # a plain SMILES file, any name
     query[["input"]].rename(columns={"input": "smiles"}).to_csv(plain, index=False)
@@ -262,7 +264,7 @@ def test_the_maintainer_workflow_build_then_fit_then_run(
     monkeypatch.setenv("EOSQUALITY_REFERENCE_LIBRARY_PATH", str(lib))
     reference.to_csv(tmp_path / "reference_eos0aaa_v1.csv", index=False)
     query.to_csv(tmp_path / "query.csv", index=False)
-    art = str(tmp_path / "artifacts_eos0aaa_v1")
+    art = str(tmp_path / "eos0aaa_v1_domain.zip")
     assert (
         _run(["fit", "-r", str(tmp_path / "reference_eos0aaa_v1.csv"), "-a", art]) == 0
     )
@@ -271,8 +273,8 @@ def test_the_maintainer_workflow_build_then_fit_then_run(
         _run(["run", "-i", str(tmp_path / "query.csv"), "-a", art, "-o", str(out)]) == 0
     )
     scores = pd.read_csv(out)
-    meta = pathlib.Path(art) / "reference_mode/shared/metadata.json"
-    assert json.loads(meta.read_text())["library_path"] == ""  # canonical: by identity
+    meta = package_json(art, "reference_mode/shared/metadata.json")
+    assert meta["library_path"] == ""  # canonical: by identity
     assert {"ref_match", "ref_scaffold", "ref_typicality_pct"} <= set(scores.columns)
     assert scores["ref_match"].tail(40).eq(1).all()  # the 40 reference rows
 
@@ -281,8 +283,7 @@ def test_a_custom_library_found_through_the_environment_is_recorded_by_path(file
     """Not the canonical id: the artifacts must find it again at run time."""
     fit = ["fit", "-r", files["reference"], "-a", files["artifacts"]]
     assert _run(fit) == 0  # every reference score, ref_match included
-    shared = pathlib.Path(files["artifacts"]) / "reference_mode/shared/metadata.json"
-    meta = json.loads(shared.read_text())
+    meta = package_json(files["artifacts"], "reference_mode/shared/metadata.json")
     assert meta["library_id"] == "test_library" and meta["library_path"]
     run = ["run", "-i", files["query"], "-a", files["artifacts"], "-o", files["output"]]
     assert _run(run) == 0
@@ -296,7 +297,7 @@ def test_fit_and_build_report_unreadable_inputs(tmp_path, capsys):
                 "-r",
                 str(tmp_path / "reference_eos0aaa_v1.csv"),
                 "-a",
-                "a_eos0aaa_v1",
+                "a_eos0aaa_v1_domain.zip",
             ]
         )
         == 1
@@ -359,7 +360,7 @@ def test_the_built_folder_has_the_usual_permissions_not_a_private_temp_folder(
 
 def test_run_reports_a_query_it_cannot_use(files, capsys):
     art = pathlib.Path(files["artifacts"])
-    art.mkdir()
+    art.write_bytes(b"")
     run = ["run", "-a", files["artifacts"], "-o", files["output"]]
     assert _run([*run, "-i", str(files["tmp"] / "missing.csv")]) == 1
     assert "could not read query CSV" in capsys.readouterr().err
@@ -371,30 +372,56 @@ def test_run_reports_a_query_it_cannot_use(files, capsys):
 
 def test_run_reports_unusable_artifacts(files, capsys):
     art = pathlib.Path(files["artifacts"])
-    art.mkdir()
     run = ["run", "-i", files["query"], "-a", files["artifacts"], "-o", files["output"]]
-    assert _run(run) == 1  # an empty folder
-    assert "isincomplete" in _err(capsys)
-    # A fitted model whose metadata is damaged
-    pathlib.Path(files["output"]).unlink(missing_ok=True)
-    fit = ["fit", "-r", files["reference"], "-a", files["artifacts"]]
+    art.write_bytes(b"not a zip")
+    assert _run(run) == 1
+    assert "notareadableartifactspackage" in _err(capsys)
+    art.unlink()
+    art.mkdir()  # the folder form of earlier versions
+    assert _run(run) == 1
+    assert "isafolder" in _err(capsys)
     art.rmdir()
+    fit = ["fit", "-r", files["reference"], "-a", files["artifacts"]]
     assert _run([*fit, "--exclude", "ref_match"]) == 0
     capsys.readouterr()
-    meta = art / "reference_mode" / "shared" / "metadata.json"
-    intact = meta.read_text()
-    meta.write_text("{not json")
-    assert _run(run) == 1
-    assert "cannotbetrusted" in _err(capsys)  # the checksum check comes first
-    resign(art)
-    assert _run(run) == 1
-    assert "malformedJSON" in _err(capsys)
-    # ... or whose array file was cut short
-    meta.write_text(intact)
-    npy = next(art.rglob("*.npy"))
-    npy.write_bytes(npy.read_bytes()[:50])
-    assert _run(run) == 1
-    assert "cannotbetrusted" in _err(capsys)
-    resign(art)
-    assert _run(run) == 1
-    assert "unreadablearrayfile" in _err(capsys)
+    intact = art.read_bytes()
+    meta = "reference_mode/shared/metadata.json"
+
+    def damage_json(folder):
+        (folder / meta).write_text("{not json")
+
+    def cut_array(folder):
+        npy = next(folder.rglob("*.npy"))
+        npy.write_bytes(npy.read_bytes()[:50])
+
+    for damage, message in (
+        (damage_json, "malformedJSON"),
+        (cut_array, "unreadablearray"),
+    ):
+        art.write_bytes(intact)
+        edit_package(art, damage, sign=False)
+        assert _run(run) == 1
+        assert "cannotbetrusted" in _err(capsys)  # the checksum check comes first
+        art.write_bytes(intact)
+        edit_package(art, damage)  # ... and a consistent but wrong file is named
+        assert _run(run) == 1
+        assert message in _err(capsys)
+
+
+def test_max_features_is_an_option_and_is_recorded(files, capsys):
+    """Default 100; a number or 'all'; the package says which."""
+    from eosquality._registry import DEFAULT_MAX_FEATURES
+
+    assert DEFAULT_MAX_FEATURES == 100
+    fit = ["fit", "-r", files["reference"], "--exclude", "ref_match"]
+    for value, recorded, selected in (("2", 2, 2), ("all", None, 6), (None, 100, 6)):
+        art = str(files["tmp"] / f"m{value}_eos0aaa_v1_domain.zip")
+        option = [] if value is None else ["--max-features", value]
+        assert _run([*fit, "-a", art, *option]) == 0
+        manifest = package_json(art, "manifest.json")
+        assert manifest["max_features"] == recorded
+        assert manifest["reference"]["n_features_selected"] == selected
+    for bad in ("0", "many"):
+        art = str(files["tmp"] / f"bad{bad}_eos0aaa_v1_domain.zip")
+        assert _run([*fit, "-a", art, "--max-features", bad]) == 2
+    assert "positivenumberor'all'" in _err(capsys)

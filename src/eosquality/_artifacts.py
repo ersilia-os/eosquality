@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import pathlib
+import tempfile
+import zipfile
 from typing import TYPE_CHECKING, Any
 
-from eosquality._files import file_digest, read_json, write_json
+from eosquality._files import (
+    file_digest,
+    pack_folder,
+    read_json,
+    unpack_zip,
+    write_json,
+)
 from eosquality._layout import MANIFEST_FILE, REFERENCE_DIR, TRAINING_DIR
 from eosquality._registry import SCORE_ORDER
 from eosquality.exceptions import (
@@ -44,7 +52,44 @@ _RECORDED_PACKAGES = ("eosquality", "rdkit", "eosframes", "FPSim2", "numpy")
 
 
 def save(eq, path: str | pathlib.Path) -> pathlib.Path:
+    """Write fitted artifacts as one file: a zip of the artifacts folder.
+
+    The files of :func:`save_folder` are written to a temporary folder and
+    packed, at the zip's root, into ``path``. The same fit always gives the
+    same file, apart from the fit time in its manifest.
+
+    Parameters
+    ----------
+    eq : ErsiliaQuality
+        A fitted orchestrator.
+    path : str or pathlib.Path
+        Package file to write, by convention ``<eos_id>_<vN>_domain.zip``.
+
+    Returns
+    -------
+    pathlib.Path
+        The package file.
+
+    Raises
+    ------
+    FileExistsError
+        If ``path`` already exists.
+    """
+    eq._check_fitted()
+    target = pathlib.Path(path)
+    if target.exists():
+        raise FileExistsError(f"{target} already exists; delete it or save elsewhere.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="eosquality_save_") as work:
+        pack_folder(save_folder(eq, pathlib.Path(work) / "artifacts"), target)
+    logger.info(f"Artifacts saved → {target}")
+    return target
+
+
+def save_folder(eq, path: str | pathlib.Path) -> pathlib.Path:
     """Write fitted artifacts to a folder, one subfolder per modality.
+
+    The unpacked form of a package: :func:`save` zips exactly these files.
 
     ``reference_mode/`` holds ``shared/`` and each reference score's subfolder;
     ``training_mode/`` holds ``training_sets/`` and each training score's
@@ -85,7 +130,6 @@ def save(eq, path: str | pathlib.Path) -> pathlib.Path:
             component.save_component(root)
     save_training(eq, folder)
     write_manifest(eq, folder)
-    logger.info(f"Artifacts saved → {folder}")
     return folder
 
 
@@ -130,6 +174,7 @@ def write_manifest(eq, folder: pathlib.Path) -> None:
             if present
         ],
         "scores": list(eq._components()) + list(eq._training_components()),
+        "max_features": eq._max_features,  # null: no cap
         "fit_timestamp": _fit_timestamp(eq),
         "versions": _versions(),
     }
@@ -260,7 +305,60 @@ def _versions() -> dict[str, str]:
 
 
 def load(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
-    """Reconstruct an orchestrator from a saved artifacts folder.
+    """Reconstruct an orchestrator from a package file written by :func:`save`.
+
+    The package is unpacked into a temporary folder that lives as long as the
+    returned instance (the training index is read from it on demand), then
+    checked and loaded by :func:`load_folder`.
+
+    Parameters
+    ----------
+    eq_cls : type
+        :class:`ErsiliaQuality` (or a subclass).
+    path : str or pathlib.Path
+        Package file.
+
+    Returns
+    -------
+    ErsiliaQuality
+        A fitted instance with every score of the package.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``path`` does not exist.
+    ArtifactVersionError
+        If ``path`` is a folder (the form written before format 14).
+    ArtifactIntegrityError
+        If ``path`` is not a readable zip, or its files fail the manifest check.
+    """
+    source = pathlib.Path(path)
+    if not source.exists():
+        raise FileNotFoundError(f"No artifacts package found at: {source}")
+    if source.is_dir():
+        raise ArtifactVersionError(
+            f"{source} is a folder; this eosquality install reads artifacts "
+            "packaged as one '<eos_id>_<vN>_domain.zip' file. Refit."
+        )
+    work = tempfile.TemporaryDirectory(prefix="eosquality_load_")
+    try:
+        try:
+            unpack_zip(source, pathlib.Path(work.name))
+        except (zipfile.BadZipFile, EOFError, ValueError) as exc:
+            raise ArtifactIntegrityError(
+                f"{source} is not a readable artifacts package ({exc}). "
+                "Download or copy it again, or refit."
+            ) from exc
+        instance = load_folder(eq_cls, work.name)
+    except BaseException:
+        work.cleanup()
+        raise
+    instance._unpacked = work  # removed with the instance
+    return instance
+
+
+def load_folder(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
+    """Reconstruct an orchestrator from an unpacked artifacts folder.
 
     Checks every file against ``manifest.json`` first, then loads
     ``reference_mode/`` and/or ``training_mode/``, whichever the fit wrote.
@@ -299,6 +397,7 @@ def load(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
     manifest = verify_manifest(folder)
     scores = set(manifest.get("scores", []))
     instance = eq_cls()
+    instance._max_features = manifest.get("max_features")
     if has_reference:
         _load_reference(instance, folder / REFERENCE_DIR, scores)
         instance._shared.metadata.fit_timestamp = manifest.get("fit_timestamp", "")

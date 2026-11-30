@@ -80,6 +80,8 @@ class ErsiliaQuality:
         self.training_match: TrainingMatch | None = None
         self._shared: SharedFitState | None = None
         self._training: TrainingFitState | None = None
+        self._max_features: int | None = None  # the column cap of the fit
+        self._unpacked = None  # the temporary folder of a loaded package
         self.is_fitted_: bool = False
 
     # ------------------------------------------------------------------
@@ -135,6 +137,7 @@ class ErsiliaQuality:
             reference, training_sets, eos_id, version, exclude
         )
         self._reset()
+        self._max_features = max_features
         t_start = time.perf_counter()
         console.set_active_color(console.STEP_COLORS["fit"])
         logger.info(f"fit | {eos_id} {version}")
@@ -243,28 +246,29 @@ class ErsiliaQuality:
     # ------------------------------------------------------------------
 
     def save(self, path: str | pathlib.Path) -> pathlib.Path:
-        """Write the fitted artifacts to a folder.
+        """Write the fitted artifacts as one file (a zip).
 
         Parameters
         ----------
         path : str or pathlib.Path
-            Artifacts folder (created if needed).
+            File to write, by convention ``<eos_id>_<vN>_domain.zip``. It must
+            not exist.
 
         Returns
         -------
         pathlib.Path
-            The folder written.
+            The file written.
         """
         return _artifacts.save(self, path)
 
     @classmethod
     def load(cls, path: str | pathlib.Path) -> ErsiliaQuality:
-        """Reconstruct an orchestrator from a saved artifacts folder.
+        """Reconstruct an orchestrator from a saved artifacts file.
 
         Parameters
         ----------
         path : str or pathlib.Path
-            Folder written by :meth:`save`.
+            File written by :meth:`save`.
 
         Returns
         -------
@@ -394,6 +398,7 @@ class ErsiliaQuality:
             setattr(self, name, None)
         self._shared = None
         self._training = None
+        self._unpacked = None
         self.is_fitted_ = False
 
     def _components(self) -> dict[str, Any]:

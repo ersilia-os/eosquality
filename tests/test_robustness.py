@@ -40,11 +40,14 @@ def test_unparsable_smiles_score_nan_without_failing(fitted, query):
     [["--k", "5"], ["-o", "x"], ["--vector-index", "x"], ["--ignore-size"]],
 )
 def test_removed_fit_options_are_rejected(flag):
-    assert _run(["fit", "-r", "r_eos0aaa_v1.csv", "-a", "a_eos0aaa_v1", *flag]) == 2
+    assert (
+        _run(["fit", "-r", "r_eos0aaa_v1.csv", "-a", "a_eos0aaa_v1_domain.zip", *flag])
+        == 2
+    )
 
 
 def test_markup_in_user_strings_is_shown_not_parsed(tmp_path, capsys):
-    art = tmp_path / "nope[/]_eos0aaa_v1"
+    art = tmp_path / "nope[/]_eos0aaa_v1_domain.zip"
     out = str(tmp_path / "o_eos0aaa_v1.csv")
     assert _run(["run", "-i", "q_eos0aaa_v1.csv", "-a", str(art), "-o", out]) == 1
     assert "nope[/]" in _unwrapped(capsys.readouterr().err)
@@ -59,7 +62,7 @@ def test_cli_restores_global_state(tmp_path):
 
 
 def test_failure_is_recorded_in_the_run_log(tmp_path, fitted, query):
-    art = tmp_path / "art_eos0aaa_v1"
+    art = tmp_path / "art_eos0aaa_v1_domain.zip"
     fitted.save(art)
     bad = tmp_path / "bad_eos0aaa_v1.csv"
     query.drop(columns=["mw"]).to_csv(bad, index=False)  # schema mismatch
@@ -70,7 +73,7 @@ def test_failure_is_recorded_in_the_run_log(tmp_path, fitted, query):
 
 
 def test_empty_query_is_a_clear_error(tmp_path, fitted, capsys):
-    art = tmp_path / "art_eos0aaa_v1"
+    art = tmp_path / "art_eos0aaa_v1_domain.zip"
     fitted.save(art)
     empty = tmp_path / "empty_eos0aaa_v1.csv"
     empty.write_text("key,input,mw\n")
@@ -122,7 +125,7 @@ def test_all_unparsable_queries_are_reported_not_crashed(
     import pandas as pd
 
     eq = ErsiliaQuality().fit(eos_id="eos0aaa", training_sets=training_dir)
-    art = tmp_path / "art_eos0aaa_v1"
+    art = tmp_path / "art_eos0aaa_v1_domain.zip"
     eq.save(art)
     query = tmp_path / "q.csv"
     pd.DataFrame({"key": ["a", "b"], "input": ["???", ""]}).to_csv(query, index=False)
@@ -196,7 +199,7 @@ def test_jobs_must_be_minus_one_or_positive(tmp_path, capsys, jobs):
                 "-r",
                 "x_eos0aaa_v1.csv",
                 "-a",
-                str(tmp_path / "a_eos0aaa_v1"),
+                str(tmp_path / "a_eos0aaa_v1_domain.zip"),
                 "-j",
                 jobs,
             ]

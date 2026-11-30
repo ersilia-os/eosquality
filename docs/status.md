@@ -1,18 +1,20 @@
 # Project status
 
-**Status:** package `0.2.1`, library `ersilia_reference_library_v0` (1,355,109 molecules), artifact format 13, training format 15. The project is a work in progress. Typicality and extremity are functional and calibrated, and the reference and training match flags are exact lookups.
+**Status:** package `0.2.1`, library `ersilia_reference_library_v0` (1,355,109 molecules), artifact format 14, training format 16. The project is a work in progress. Typicality and extremity are functional and calibrated, and the reference and training match flags are exact lookups.
 
 ## Example results
 
 The example models and query sets are those of `scripts/run_all_scores.sh`: it fits every reference score for five Ersilia models (the `emh_paper` fit sets in `data/examples/reference/`) and scores 1,000 molecules from each of five query sets (`data/examples/query/`). The figures in `figures/` are regenerated from its output (`data/examples/scores/`) with `scripts/figures/score_distributions.py` (in an environment with stylia; the figures use its NPG palette and black article style).
 
-| model | endpoint | outputs | kept after selection |
+| model | endpoint | outputs | used |
 |---|---|---|---|
 | eos3b5e | molecular weight | 1 | 1 |
 | eos4e40 | *E. coli* activity | 1 | 1 |
 | eos3804 | *A. baumannii* activity | 1 | 1 |
 | eos42ez | cytotoxicity | 3 | 3 |
-| eos7m30 | ADMET panel | 49 | 10 |
+| eos7m30 | ADMET panel | 49 | 41 |
+
+Every output column is used, up to 100 (`--max-features`). eos7m30 is fitted with its training sets, which 41 of its 49 outputs have, and the reference scores use those 41.
 
 The query sets, and how many of their molecules the reference library holds (`ref_match` / `ref_scaffold`, the same for every model):
 
@@ -33,21 +35,21 @@ The query sets, and how many of their molecules the reference library holds (`re
 
 **Typicality is smooth.** The density is interpolated between int8 levels, so the percentile varies continuously with the value (about 770–990 distinct values per 1,000 molecules for the one-output models, against about 130 when each value was rounded to a level). Exact ties remain where the outputs themselves tie (a binary or constant column).
 
-**Redundancy.** For the single-output models typicality and extremity are nearly redundant (Spearman ρ −0.85 to −0.95, over all query sets: a value far from the centre is almost always a rare value); the panels of 3 and 49 outputs are less so (−0.60 and −0.36).
+**Redundancy.** For the single-output models typicality and extremity are nearly redundant (Spearman ρ −0.85 to −0.95, over all query sets: a value far from the centre is almost always a rare value); the panel of 3 outputs is less so (−0.60), and for the 41 columns of the ADMET panel the two are unrelated (0.00).
 
-**Cost.** On eos4e40, `fit` with reference and training sets takes about 13 s and `run` on 1,000 drugs about 11 s (about 4 s for molecules that are in the library, whose descriptors come from its cache), with the RDKit descriptors spread over the cores (`-j`). The largest training sets cost most: the cytotoxicity model (3 columns of 39,000 molecules, one shared index) fits in about 1.1 minutes, the ADMET panel (10 selected columns) in about 1.3 minutes. `eosquality build` of the 1.35M-molecule library takes about 30 minutes (the physchem descriptors dominate).
+**Cost.** On eos4e40, `fit` with reference and training sets takes about 13 s and `run` on 1,000 drugs about 11 s (about 4 s for molecules that are in the library, whose descriptors come from its cache), with the RDKit descriptors spread over the cores (`-j`). The largest training sets cost most: the cytotoxicity model (3 columns of 39,000 molecules, one shared index) fits in about 1.1 minutes, and so does a model with many columns: the ADMET panel (41 columns, each with its own training set) fits in about 1.5 minutes. `eosquality build` of the 1.35M-molecule library takes about 30 minutes (the physchem descriptors dominate).
 
-**Artifact size.** Measured on the five example models:
+**Artifact size.** One file per model, measured on the five example models:
 
-| model | folder | zipped |
-|---|---|---|
-| eos3b5e | 22 MB | 2 MB |
-| eos4e40 | 27 MB | 12 MB |
-| eos3804 | 29 MB | 14 MB |
-| eos42ez | 42 MB | 29 MB |
-| eos7m30 | 72 MB | 49 MB |
+| model | columns | files inside | `_domain.zip` |
+|---|---|---|---|
+| eos3b5e | 1 | 13 | 2 MB |
+| eos4e40 | 1 | 24 | 12 MB |
+| eos3804 | 1 | 24 | 14 MB |
+| eos42ez | 3 | 24 | 29 MB |
+| eos7m30 | 41 | 144 | 184 MB |
 
-The reference tables make up most of the zip: the two calibration tables of the 1.35M reference molecules (11 MB each, about 7.5 MB zipped) and the extremity table of each selected column (up to 5.4 MB per column; 22 MB for the 10 columns of eos7m30). The training modality adds little: about 6 MB zipped for the 39,000 molecules of eos42ez, mostly the physchem matrix.
+Size grows with the number of columns. Each column adds its extremity table of the 1.35M reference molecules (up to 5.4 MB, 1 to 2.4 MB zipped), and each distinct training set adds its physchem matrix and index. In eos7m30 the extremity tables take 97 MB and the training modality 76 MB. The two calibration tables (11 MB each, about 7.5 MB zipped together for a multi-column model) are a fixed cost. `--max-features` lowers the size of a large panel at the price of scoring fewer columns.
 
 ## Decisions to review
 
@@ -55,9 +57,10 @@ The reference tables make up most of the zip: the two calibration tables of the 
 
 ## Known limitations
 
-- **Feature selection** keeps at most 10 outputs (10 of 49 for eos7m30). With
-  training sets, the candidates are first restricted to the columns that have
-  one (41 of eos7m30's 49), and both modalities then use the same 10.
+- **Feature selection** keeps at most 100 outputs by default (`--max-features`),
+  so the example models use all their columns. With training sets, the columns
+  are first restricted to those that have one (41 of eos7m30's 49), and both
+  modalities then use the same columns.
 - **Typicality resolution** follows the int8 grid of the reference counts: a density between two levels is interpolated, not measured.
 - **The match flags** say a structure or scaffold is in the library (or a training set), not that the model's prediction for it is right. Their keys depend on the RDKit version the library was built with: a different installed RDKit is refused, not silently accepted.
 - **Library lookup** looks in `./data/indices/` relative to the current working directory. From elsewhere, set `EOSQUALITY_REFERENCE_LIBRARY_PATH` or run `eosquality setup`.
@@ -83,7 +86,6 @@ Read these figures critically. They show the Tanimoto and physchem similarity, a
 
 Reference modality:
 
-- [ ] Raise the feature-selection cap from 10 to around 30 columns.
 - [ ] Decide on typicality/extremity redundancy (see Decisions to review).
 
 Training modality:

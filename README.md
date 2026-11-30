@@ -31,12 +31,12 @@ The input CSV must hold the model's predictions on the **exact** molecules of th
 There is one and only one reference library per major version of `eosquality`, so the molecule set is fixed by your install. If the SMILES entries in the input CSV don't match that library, `fit` refuses with an error.
 
 ```bash
-eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/
+eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip
 # optionally with training sets: -t training_eos4e40_v1/
 # skip a score: --exclude ref_match
 ```
 
-Please check [Isaura](https://github.com/ersilia-os/isaura) for a large store of pre-calculations across Ersilia models. Pre-fitted artifacts of Ersilia Model Hub models are stored as `<eos_id>_<vN>_quality.zip` files; see the [pre-fitted store](docs/reference-library.md#pre-fitted-store).
+Please check [Isaura](https://github.com/ersilia-os/isaura) for a large store of pre-calculations across Ersilia models. Pre-fitted artifacts of Ersilia Model Hub models are stored as `<eos_id>_<vN>_domain.zip` files; see the [pre-fitted store](docs/reference-library.md#pre-fitted-store).
 
 ### Fitting training sets
 
@@ -45,15 +45,15 @@ with a `smiles` column. Given both `-r` and `-t`, the scores cover only the
 output columns that have a training set.
 
 ```bash
-eosquality fit -r reference_eos4e40_v1.csv -t training_eos4e40_v1/ -a artifacts_eos4e40_v1/
+eosquality fit -r reference_eos4e40_v1.csv -t training_eos4e40_v1/ -a eos4e40_v1_domain.zip
 ```
 
 ### Running against new samples
 
-At querying time, `run` loads a fitted artifacts folder and scores any query CSV containing Ersilia results for the same model. A training-only artifact needs nothing but SMILES, in an `input` or `smiles` column. The output CSV has `key`, `input`, and the columns of each fitted score (see below): percentiles in `(0, 1]` with their `*_raw` values, and 1 / 0 match flags. Reference scores are named `ref_…`, training scores `trn_…`.
+At querying time, `run` loads a fitted artifacts file and scores any query CSV containing Ersilia results for the same model. A training-only artifact needs nothing but SMILES, in an `input` or `smiles` column. The output CSV has `key`, `input`, and the columns of each fitted score (see below): percentiles in `(0, 1]` with their `*_raw` values, and 1 / 0 match flags. Reference scores are named `ref_…`, training scores `trn_…`.
 
 ```bash
-eosquality run -i query_eos4e40_v1.csv -a artifacts_eos4e40_v1/ -o quality_eos4e40_v1.csv
+eosquality run -i query_eos4e40_v1.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 ```
 
 ## Scores

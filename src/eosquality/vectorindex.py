@@ -13,13 +13,8 @@ from FPSim2 import FPSim2Engine
 from FPSim2.io import create_db_file
 from rdkit import __version__ as _RDKIT_VERSION
 
-from eosquality._files import read_json, read_lines, write_json, write_lines
-from eosquality._layout import (
-    INDEX_FILE,
-    INDEX_KNN_FILE,
-    INDEX_SMILES_FILE,
-    METADATA_FILE,
-)
+from eosquality._files import read_json, write_json
+from eosquality._layout import INDEX_FILE, INDEX_HEADER_FILE, INDEX_KNN_FILE
 from eosquality.exceptions import IncompatibleArtifactsError
 from eosquality.utils import console
 from eosquality.utils.logging import logger
@@ -49,7 +44,7 @@ class VectorIndex:
     h5_path : pathlib.Path
         The FPSim2 database inside the index folder.
     config : dict
-        The folder's ``metadata.json``.
+        The settings of the folder's ``index.json``.
     """
 
     def __init__(
@@ -81,7 +76,8 @@ class VectorIndex:
         """Build a VectorIndex from unique SMILES and persist it to ``output_dir``.
 
         Writes ``vector_index.h5`` (FPSim2 database), ``knn_distances.npy`` (the
-        self-kNN distances, identity stripped), ``smiles.csv`` and ``metadata.json``.
+        self-kNN distances, identity stripped) and ``index.json`` (the settings,
+        the RDKit version and the SMILES).
 
         Parameters
         ----------
@@ -114,7 +110,6 @@ class VectorIndex:
         engine = FPSim2Engine(str(h5_path), in_memory_fps=True)
         knn_distances = _self_knn_distances(engine, smiles, max_k)
         np.save(output_dir / INDEX_KNN_FILE, knn_distances)
-        write_lines(output_dir / INDEX_SMILES_FILE, ["smiles", *smiles])
         config = {
             "n_samples": len(smiles),
             "radius": radius,
@@ -122,7 +117,7 @@ class VectorIndex:
             "max_k": max_k,
             "rdkit_version": _RDKIT_VERSION,
         }
-        write_json(output_dir / METADATA_FILE, config)
+        write_json(output_dir / INDEX_HEADER_FILE, {**config, "smiles": list(smiles)})
         logger.debug(
             f"vector index | {len(smiles):,} molecules | max_k={max_k} | "
             f"{time.perf_counter() - t0:.2f}s"
@@ -147,8 +142,8 @@ class VectorIndex:
         index_dir = pathlib.Path(index_dir)
         if not index_dir.is_dir():
             raise FileNotFoundError(f"No vector index folder at: {index_dir}")
-        smiles = read_lines(index_dir / INDEX_SMILES_FILE)[1:]
-        config = read_json(index_dir / METADATA_FILE)
+        config = read_json(index_dir / INDEX_HEADER_FILE)
+        smiles = config.pop("smiles")
         _check_rdkit_version(config)
         # The self-kNN distances serve the fit only; an index saved inside
         # artifacts comes without them. Memory-mapped when present.
