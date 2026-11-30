@@ -4,9 +4,9 @@ Layout under ``<root>/training_sets/`` (``<root>`` is ``training_mode/`` in
 an :class:`~eosquality.quality.ErsiliaQuality` artifacts folder)::
 
     metadata.json        # training_format_version, column order
-    columns.json         # per column: its index folder
+    columns.json         # per column: its index folder and its molecule list
     ids.json             # per column: the id of each indexed molecule
-    molecules.json       # per distinct molecule set: every training molecule
+    molecules.json       # every training molecule, one list per distinct list
     indices/c000/ …      # one VectorIndex folder per distinct molecule set
                          # (vector_index.h5, index.json)
 
@@ -41,7 +41,7 @@ SUBFOLDER = layout.TRAINING_SETS_DIR
 # Bump when the meaning or layout of training_sets/ changes. Independent of
 # ARTIFACT_FORMAT_VERSION so reference-only artifacts are unaffected. History:
 # git log.
-TRAINING_FORMAT_VERSION = 16
+TRAINING_FORMAT_VERSION = 17
 # Neighbours precomputed per training molecule (capped by column size).
 TRAINING_MAX_K = 10
 
@@ -140,6 +140,10 @@ def save_training_state(
     folder.mkdir(parents=True, exist_ok=True)
     meta_cols, ids, molecules = {}, {}, {}
     saved: dict[str, str] = {}  # molecule-set signature → index folder
+    # Columns share an index when they have the same fingerprints, which can
+    # hide different stereoisomers: each column keeps its own molecule list,
+    # stored once per distinct list.
+    lists: dict[tuple[str, ...], str] = {}
     for name, column in state.columns.items():
         if column.signature not in saved:
             sub = saved[column.signature] = _folder(len(saved))
@@ -153,8 +157,14 @@ def save_training_state(
                     target,
                     ignore=shutil.ignore_patterns(layout.INDEX_KNN_FILE),
                 )
-            molecules[sub] = list(column.all_smiles)
-        meta_cols[name] = {"folder": saved[column.signature]}
+        everything = tuple(column.all_smiles)
+        if everything not in lists:
+            lists[everything] = f"m{len(lists):03d}"
+            molecules[lists[everything]] = list(everything)
+        meta_cols[name] = {
+            "folder": saved[column.signature],
+            "molecules": lists[everything],
+        }
         ids[name] = [str(i) for i in column.ids]
     write_json(folder / layout.IDS_FILE, ids)
     write_json(folder / layout.MOLECULES_FILE, molecules)
@@ -206,7 +216,7 @@ def load_training_state(root: str | pathlib.Path) -> TrainingFitState:
             name=name,
             smiles=loaded[sub].smiles,
             ids=ids[name],
-            all_smiles=all_smiles[sub],
+            all_smiles=all_smiles[meta_cols[name]["molecules"]],
         )
         indices[name] = loaded[sub]
     return TrainingFitState(

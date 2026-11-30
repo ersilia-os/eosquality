@@ -25,7 +25,7 @@ Saved artifacts record the following in `reference_mode/shared/metadata.json`:
 - `format_version` (the on-disk layout and score semantics; currently 14)
 - `library_path` (for custom libraries)
 
-The training modality is versioned separately: `training_mode/training_sets/metadata.json` holds `training_format_version` (currently 16). Adding or changing the training modality therefore never invalidates reference artifacts.
+The training modality is versioned separately: `training_mode/training_sets/metadata.json` holds `training_format_version` (currently 17). Adding or changing the training modality therefore never invalidates reference artifacts.
 
 The artifacts of a model are one file, `<eos_id>_<vN>_domain.zip`. Its `manifest.json` records the fit time, the column limit (`max_features`), the versions of Python, eosquality, RDKit, eosframes, FPSim2 and numpy, and the size and SHA-256 of every file.
 

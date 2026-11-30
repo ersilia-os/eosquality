@@ -143,3 +143,43 @@ def test_details_follow_row_position_when_index_labels_repeat(training_dir, quer
     pd.testing.assert_frame_equal(repeated, plain)
     assert pd.isna(repeated["nn_smiles"].iloc[1])
     assert repeated["nn_smiles"].iloc[[0, 2]].notna().all()
+
+
+def test_columns_sharing_an_index_keep_their_own_molecules(tmp_path, training_dir):
+    """Two columns with the same fingerprints but not the same stereoisomers.
+
+    They share one index. Saved, the second used to get the first one's
+    molecule list, so ``trn_in_training`` differed after a save and load.
+    """
+    folder = tmp_path / "training_eos0aaa_v1"
+    folder.mkdir()
+    mw = pd.read_csv(training_dir / "mw.csv")
+    both = ["C[C@@H](N)C(=O)O", "C[C@H](N)C(=O)O"]  # one fingerprint, two molecules
+    pd.concat([mw, pd.DataFrame({"smiles": both})]).to_csv(
+        folder / "a.csv", index=False
+    )
+    eq = ErsiliaQuality().fit(training_sets=folder, eos_id="eos0aaa")
+    kept = eq._training.columns["a"].smiles  # the form that represents the pair
+    one = [s for s in both if _same(s, kept)]
+    other = [s for s in both if not _same(s, kept)]
+    assert len(one) == len(other) == 1
+    pd.concat([mw, pd.DataFrame({"smiles": one})]).to_csv(folder / "b.csv", index=False)
+
+    eq = ErsiliaQuality().fit(training_sets=folder, eos_id="eos0aaa")
+    assert eq._training.indices["a"] is eq._training.indices["b"]  # shared
+    eq.save(tmp_path / "eos0aaa_v1_domain.zip")
+    loaded = ErsiliaQuality.load(tmp_path / "eos0aaa_v1_domain.zip")
+    assert loaded._training.indices["a"] is loaded._training.indices["b"]
+    for state in (eq._training, loaded._training):
+        assert state.columns["a"].contains(other).all()
+        assert not state.columns["b"].contains(other).any()
+    query = pd.DataFrame({"key": ["k0", "k1"], "input": [one[0], other[0]]})
+    pd.testing.assert_frame_equal(
+        loaded.run(query).training_details, eq.run(query).training_details
+    )
+
+
+def _same(smiles: str, standardised: list[str]) -> bool:
+    from eosquality.utils.smiles import standardize
+
+    return standardize(smiles) in standardised

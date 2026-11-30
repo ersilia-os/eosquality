@@ -66,8 +66,8 @@ A fitted model is one file, `<eos_id>_<vN>_domain.zip`: a plain zip with the man
   training_mode/                          # iff fitted with -t/--training-sets
     training_sets/
       metadata.json                       # training_format_version, eos_id, version, columns
-      columns.json  ids.json              # per column: its training set; the ids of its molecules
-      molecules.json                      # per distinct training set: every molecule
+      columns.json  ids.json              # per column: its index and its molecule list; the ids of its molecules
+      molecules.json                      # every training molecule: one list per distinct list (columns.json says which)
       indices/c000/ …                     # one per distinct training set: vector_index.h5, index.json
     training_distance/  state.json  loo_mean_distances.npz  # trn_tanimoto: one table per distinct training set
     training_physchem/  state.json  c000.npz …  # trn_physchem: one domain per distinct training set
