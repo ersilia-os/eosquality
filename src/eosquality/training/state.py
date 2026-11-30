@@ -10,7 +10,7 @@ an :class:`~eosquality.quality.ErsiliaQuality` artifacts folder)::
     indices/c000/ …      # one VectorIndex folder per distinct molecule set
                          # (vector_index.h5, index.json)
 
-The self-kNN distances of an index serve the fit only and are not saved.
+The self-kNN distances of an index serve the fit only and are never written.
 
 A column's index holds one molecule per distinct Morgan fingerprint
 (``TrainingColumn.smiles``); ``all_smiles`` keeps the rest.
@@ -174,11 +174,7 @@ def save_training_state(
             if source.resolve() != target.resolve():
                 if target.exists():
                     shutil.rmtree(target)
-                shutil.copytree(
-                    source,
-                    target,
-                    ignore=shutil.ignore_patterns(layout.INDEX_KNN_FILE),
-                )
+                shutil.copytree(source, target)
         everything = tuple(column.all_smiles)
         if everything not in lists:
             lists[everything] = f"m{len(lists):03d}"

@@ -16,7 +16,7 @@ from FPSim2.io.chem import load_molecule, rdmol_to_efp
 from rdkit import __version__ as _RDKIT_VERSION
 
 from eosquality._files import read_json, write_json
-from eosquality._layout import INDEX_FILE, INDEX_HEADER_FILE, INDEX_KNN_FILE
+from eosquality._layout import INDEX_FILE, INDEX_HEADER_FILE
 from eosquality.exceptions import IncompatibleArtifactsError
 from eosquality.utils import console
 from eosquality.utils.logging import logger
@@ -27,7 +27,6 @@ _PROGRESS_THRESHOLD = 25  # show the FP kNN bar once n_query is at least this
 # fills the k-th slot (and therefore the training distances) would vary between runs.
 _QUERY_WORKERS = 1
 
-MAX_K_DEFAULT = 50
 RADIUS_DEFAULT = 2
 N_BITS_DEFAULT = 2048
 
@@ -41,8 +40,8 @@ class VectorIndex:
         The molecules, in index row order.
     knn_distances : numpy.ndarray or None
         ``(n, max_k)`` Tanimoto distances to each molecule's nearest *other*
-        molecules, closest first. ``None`` for an index loaded from saved
-        artifacts, which keep only what a query needs.
+        molecules, closest first. ``None`` for a loaded index: a folder keeps
+        only what a query needs.
     h5_path : pathlib.Path
         The FPSim2 database inside the index folder.
     config : dict
@@ -71,15 +70,16 @@ class VectorIndex:
         cls,
         smiles: list[str],
         output_dir: str | pathlib.Path,
-        max_k: int = MAX_K_DEFAULT,
+        max_k: int,
         radius: int = RADIUS_DEFAULT,
         n_bits: int = N_BITS_DEFAULT,
     ) -> VectorIndex:
         """Build a VectorIndex from unique SMILES and persist it to ``output_dir``.
 
-        Writes ``vector_index.h5`` (FPSim2 database), ``knn_distances.npy`` (the
-        self-kNN distances, identity stripped) and ``index.json`` (the settings,
-        the RDKit version and the SMILES).
+        Writes ``vector_index.h5`` (FPSim2 database) and ``index.json`` (the
+        settings, the RDKit version and the SMILES). The self-kNN distances
+        (identity stripped) serve the fit only: they stay in memory, on the
+        returned index, and are not written.
 
         Parameters
         ----------
@@ -87,7 +87,7 @@ class VectorIndex:
             Unique SMILES, in index order.
         output_dir : str or pathlib.Path
             Folder for the index files (created if needed).
-        max_k : int, optional
+        max_k : int
             Neighbours precomputed per molecule; at most ``len(smiles) - 2``.
         radius, n_bits : int, optional
             Morgan fingerprint radius and size.
@@ -111,7 +111,6 @@ class VectorIndex:
         )
         engine = FPSim2Engine(str(h5_path), in_memory_fps=True)
         knn_distances = _self_knn_distances(engine, smiles, max_k)
-        np.save(output_dir / INDEX_KNN_FILE, knn_distances)
         config = {
             "n_samples": len(smiles),
             "radius": radius,
@@ -147,14 +146,10 @@ class VectorIndex:
         config = read_json(index_dir / INDEX_HEADER_FILE)
         smiles = config.pop("smiles")
         _check_rdkit_version(config)
-        # The self-kNN distances serve the fit only; an index saved inside
-        # artifacts comes without them. Memory-mapped when present.
-        knn_path = index_dir / INDEX_KNN_FILE
+        # The self-kNN distances serve the fit only and are never written.
         return cls(
             smiles=smiles,
-            knn_distances=np.load(knn_path, mmap_mode="r")
-            if knn_path.is_file()
-            else None,
+            knn_distances=None,
             h5_path=index_dir / INDEX_FILE,
             config=config,
         )
@@ -197,8 +192,8 @@ class VectorIndex:
         """
         if self._knn_distances is None:
             raise RuntimeError(
-                "This index was loaded from saved artifacts, which do not keep the "
-                "self-kNN distances (they serve the fit only). Rebuild the index."
+                "A loaded index has no self-kNN distances: they serve the fit only "
+                "and are not written. Build the index to get them."
             )
         return np.ascontiguousarray(self._knn_distances[:, : self._check_k(k)])
 
@@ -251,7 +246,6 @@ class VectorIndex:
         k: int,
         *,
         fingerprints: list | None = None,
-        show_progress: bool | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Top-k most similar indexed molecules of each SMILES.
 
@@ -264,8 +258,6 @@ class VectorIndex:
         fingerprints : list, optional
             The queries' fingerprints from :meth:`query_fingerprints` (same
             order, this index's settings), to skip building them again.
-        show_progress : bool, optional
-            Draw a progress bar (default: from 25 queries on).
 
         Returns
         -------
@@ -280,8 +272,7 @@ class VectorIndex:
         n_query = len(smiles_list)
         distances = np.zeros((n_query, k), dtype=np.float32)
         indices = np.zeros((n_query, k), dtype=np.int32)
-        if show_progress is None:
-            show_progress = n_query >= _PROGRESS_THRESHOLD
+        show_progress = n_query >= _PROGRESS_THRESHOLD
         progress = console.progress("FP kNN query") if show_progress else None
         task = None
         if progress is not None:
