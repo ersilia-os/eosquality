@@ -63,12 +63,12 @@ def test_the_library_stores_its_descriptors(library):
 def test_cached_rows_are_exactly_the_computed_ones(library):
     """Hits, misses and their order: the same matrix with and without the cache."""
     from eosquality.library.physchem_cache import PhyschemCache, describe
-    from eosquality.scores._helpers import _standardize_all
+    from eosquality.utils.smiles import standardize_all
 
     cache = PhyschemCache.load(library)
     known = [
         s
-        for s in _standardize_all(open(library / "smiles.csv").read().split()[1:60])
+        for s in standardize_all(open(library / "smiles.csv").read().split()[1:60])
         if s
     ]
     mixed = [known[3], "CCO.CCN", known[0], "CC(C)(C)c1ccccc1O", known[3]]

@@ -343,15 +343,15 @@ def load_folder(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
     Returns
     -------
     ErsiliaQuality
-        A fitted instance with every component found.
+        A fitted instance with every score the manifest lists.
     """
     folder = pathlib.Path(path)
     if not folder.exists():
         raise FileNotFoundError(f"No artifacts folder found at: {folder}")
     if not folder.is_dir():
         raise ValueError(
-            f"Expected a directory, got a file: {folder}. "
-            "Artifacts are stored as a folder — pass the folder path."
+            f"Expected the unpacked artifacts folder, got a file: {folder}. "
+            "Use load() for a packaged '_domain.zip' file."
         )
     if (folder / "shared").is_dir() or (folder / "training").is_dir():
         raise ArtifactVersionError(

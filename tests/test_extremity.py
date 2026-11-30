@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from eosquality import ErsiliaQuality
-from eosquality.scores._helpers import _cdf_score
+from eosquality.scores._calibration import _cdf_score
 
 
 @pytest.fixture(scope="module")

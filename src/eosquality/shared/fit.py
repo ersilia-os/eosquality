@@ -31,7 +31,7 @@ def fit_shared(
     reference : pandas.DataFrame
         Predictions on the reference library.
     eos_id, version : str
-        Model identifier and dataset version.
+        Model identifier and version.
     library_id : str, optional
         Identity of the reference library the reference is aligned with.
     library_path : str, optional

@@ -18,9 +18,9 @@ import numpy as np
 import pandas as pd
 
 from eosquality.exceptions import SchemaError
-from eosquality.scores._helpers import _standardize_all
 from eosquality.utils.logging import logger
 from eosquality.utils.parallel import map_rows
+from eosquality.utils.smiles import standardize_all
 
 # Columns with fewer training molecules than this are skipped: their
 # leave-one-out calibration would have steps coarser than ~5%.
@@ -198,7 +198,7 @@ def _standardize_files(frames: dict[str, pd.DataFrame]) -> dict[str, str | None]
     distinct = pd.unique(
         pd.concat([df[_smiles_column(name, df)] for name, df in frames.items()])
     )
-    return dict(zip(distinct, _standardize_all(distinct), strict=True))
+    return dict(zip(distinct, standardize_all(distinct), strict=True))
 
 
 @cache

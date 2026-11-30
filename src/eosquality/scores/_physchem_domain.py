@@ -221,7 +221,7 @@ class PhyschemDomain:
         ``k + 1`` neighbours are fetched and the query's own row dropped when it
         is among them, so a molecule that is itself in the training set is
         scored against its k nearest *others*, the rule
-        ``_helpers._query_fp_distances`` applies on the fingerprint side. The
+        ``_query._nearest_training`` applies on the fingerprint side. The
         row is identified by position, never by a distance close to zero: the
         distance of a molecule to itself is float noise (about 1e-7 here, not
         0), and a different molecule with the same descriptors, such as an

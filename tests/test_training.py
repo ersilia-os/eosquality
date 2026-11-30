@@ -361,7 +361,7 @@ def test_match_roundtrip(both, query, tmp_path):
 
 def test_columns_with_the_same_molecules_share_one_index(tmp_path, smiles, query):
     """A screening panel's columns cover the same molecules, in any order."""
-    from eosquality.scores._training_helpers import QueryFeatures
+    from eosquality.scores._query import QueryFeatures
 
     folder = tmp_path / "training_eos0aaa_v1"
     folder.mkdir()

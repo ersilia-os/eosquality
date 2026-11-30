@@ -1,6 +1,6 @@
 import numpy as np
 
-from eosquality.scores._helpers import _nan_aggregate
+from eosquality.scores._calibration import q66
 from eosquality.scores.extremity import per_feature_extremity
 from eosquality.scores.typicality import compute_typicality, fit_typicality_luts
 
@@ -28,14 +28,14 @@ def test_typicality_nan_sentinel_does_not_collide():
 
 def test_extremity_ignores_nan_features():
     per_feature = per_feature_extremity(np.array([[0.5, np.nan], [np.nan, np.nan]]))
-    agg = _nan_aggregate(per_feature)
+    agg = q66(per_feature)
     assert agg[0] == 0.5 and np.isnan(agg[1])
 
 
 def test_row_nanquantile_matches_numpy():
     import warnings
 
-    from eosquality.scores._helpers import _row_nanquantile
+    from eosquality.scores._calibration import _row_nanquantile
 
     rng = np.random.default_rng(1)
     for trial in range(100):

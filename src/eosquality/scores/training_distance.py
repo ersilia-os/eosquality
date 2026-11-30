@@ -42,12 +42,11 @@ import pandas as pd
 from eosquality._files import save_arrays, write_json
 from eosquality._layout import LOO_FILE, STATE_FILE, set_key
 from eosquality.scores._base import ScoreComponent, read_json, require_file
-from eosquality.scores._helpers import _cdf_score, _sorted_finite, query_keys
+from eosquality.scores._calibration import _cdf_score, _sorted_finite, q66
+from eosquality.scores._query import QueryFeatures, query_keys
 from eosquality.scores._training_helpers import (
     K_NEIGHBORS,
     SUMMARY_QUANTILE,
-    QueryFeatures,
-    _columns_summary,
 )
 from eosquality.training.state import TrainingFitState
 from eosquality.utils.logging import logger
@@ -158,8 +157,8 @@ class TrainingDistance(ScoreComponent):
         # published score is its similarity: 1 minus the Q66 is the Q34 of
         # the similarity percentiles, i.e. at least two-thirds of the columns
         # are this close or closer.
-        score = 1.0 - _columns_summary(calibrated)
-        score_raw = 1.0 - _columns_summary(raw)  # mean Tanimoto similarity
+        score = 1.0 - q66(calibrated)
+        score_raw = 1.0 - q66(raw)  # mean Tanimoto similarity
         details = pd.DataFrame(
             {
                 "key": keys,

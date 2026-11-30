@@ -2,7 +2,7 @@
 
 
 class NotFittedError(RuntimeError):
-    """Raised when ErsiliaQuality methods are called before fit()."""
+    """Raised when an ErsiliaQuality method or property needs a fit that was not done."""
 
 
 class SchemaError(ValueError):

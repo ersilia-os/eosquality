@@ -23,8 +23,6 @@ from __future__ import annotations
 
 import pathlib
 import time
-from dataclasses import dataclass, field
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -32,27 +30,23 @@ import pandas as pd
 from eosquality._files import write_json
 from eosquality._layout import STATE_FILE
 from eosquality.library.reference import ReferenceLibrary
-from eosquality.scores._base import ScoreComponent, read_json
-from eosquality.scores._match_keys import _flags
-from eosquality.scores._training_helpers import QueryFeatures
+from eosquality.scores._base import read_json
+from eosquality.scores._match import MatchRunResult, MatchScore
 from eosquality.shared.state import SharedFitState
 
 SUBFOLDER = "match"
 
 
-@dataclass
-class ReferenceMatchRunResult:
+class ReferenceMatchRunResult(MatchRunResult):
     """Result returned by :meth:`ReferenceMatch.run`."""
 
-    match: pd.Series  # (n_query,) Int64: 1 / 0, NA for unparsable rows
-    scaffold: pd.Series  # (n_query,) Int64: 1 / 0, NA for no scaffold
-    metadata: dict[str, Any] = field(default_factory=dict)
 
-
-class ReferenceMatch(ScoreComponent):
+class ReferenceMatch(MatchScore):
     """Connectivity-layer match of a query against the reference library."""
 
     NAME = SUBFOLDER
+    PREFIX = "ref"
+    RESULT = ReferenceMatchRunResult
 
     def __init__(self) -> None:
         super().__init__()
@@ -91,44 +85,8 @@ class ReferenceMatch(ScoreComponent):
         self._finish_fit(t0)
         return self
 
-    def run(
-        self, query: pd.DataFrame, features: QueryFeatures | None = None
-    ) -> ReferenceMatchRunResult:
-        """Flag each query that matches a library molecule or scaffold.
-
-        Parameters
-        ----------
-        query : pandas.DataFrame
-            Needs an ``input`` SMILES column.
-        features : QueryFeatures, optional
-            The query's features, shared with the other scores (built from
-            ``query`` when omitted).
-
-        Returns
-        -------
-        ReferenceMatchRunResult
-        """
-        self._check_fitted()
-        molecules_known, scaffolds_known = self._resolve_library().match_keys()
-        if features is None:
-            features = QueryFeatures.from_frame(query)
-        rows = np.asarray(features.rows, dtype=int)
-        molecules, scaffolds = features.layers
-        idx = list(query.index)
-        match = pd.Series(pd.NA, index=range(len(idx)), dtype="Int64")
-        scaffold = match.copy()
-        match.iloc[rows] = _flags(molecules, molecules_known).to_numpy()
-        scaffold.iloc[rows] = _flags(scaffolds, scaffolds_known).to_numpy()
-        match.index = scaffold.index = idx
-        match.name, scaffold.name = "ref_match", "ref_scaffold"
-        return ReferenceMatchRunResult(
-            match=match,
-            scaffold=scaffold,
-            metadata={
-                "n_molecules": self.n_molecules,
-                "n_scaffolds": self.n_scaffolds,
-            },
-        )
+    def _known_keys(self) -> tuple[np.ndarray, np.ndarray]:
+        return self._resolve_library().match_keys()
 
     def _resolve_library(self) -> ReferenceLibrary:
         """The library bound at fit time, or the one the artifacts name."""
@@ -195,13 +153,3 @@ class ReferenceMatch(ScoreComponent):
         self._check_fitted()
         assert self._n_scaffolds is not None
         return self._n_scaffolds
-
-    @property
-    def fit_summary(self) -> str:
-        """One line for the fit log.
-
-        Returns
-        -------
-        str
-        """
-        return f"{self.n_molecules:,} structures · {self.n_scaffolds:,} scaffolds"

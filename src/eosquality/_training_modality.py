@@ -15,8 +15,7 @@ import pandas as pd
 
 from eosquality._components import TRAINING_CLASSES
 from eosquality._registry import score_name
-from eosquality.scores._helpers import query_keys
-from eosquality.scores._training_helpers import QueryFeatures
+from eosquality.scores._query import QueryFeatures, query_keys
 from eosquality.shared.feature_selection import select_by_shared_molecules
 from eosquality.training.data import load_training
 from eosquality.training.state import TrainingFitState, fit_training

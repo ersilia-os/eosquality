@@ -29,7 +29,7 @@ def test_calibration_puts_training_molecules_near_a_half(fitted):
     guarantee is per column, which is what this checks.
     """
     from eosquality.library.physchem import compute_physchem_raw
-    from eosquality.scores._helpers import _cdf_score
+    from eosquality.scores._calibration import _cdf_score
 
     column = fitted._training.columns["mw"]
     domain = fitted.training_physchem.domains_["mw"]

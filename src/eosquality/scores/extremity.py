@@ -36,7 +36,7 @@ import numpy as np
 from eosquality._files import save_arrays
 from eosquality._layout import COLUMN_TABLES_FILE, set_key
 from eosquality.scores._base import require_file
-from eosquality.scores._helpers import _cdf_score
+from eosquality.scores._calibration import _cdf_score
 from eosquality.scores._percentile_score import PercentileScore
 
 SUBFOLDER = "extremity"

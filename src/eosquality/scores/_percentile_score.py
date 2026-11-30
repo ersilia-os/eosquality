@@ -25,15 +25,12 @@ from eosquality._files import save_array, write_json
 from eosquality._layout import SELF_AGGREGATES_FILE, STATE_FILE
 from eosquality.schema.infer import validate_against_schema
 from eosquality.scores._base import ScoreComponent, read_json, require_file
-from eosquality.scores._helpers import (
-    _aggregate_percentiles,
+from eosquality.scores._calibration import (
     _cdf_score,
-    _make_query_repr,
-    _nan_aggregate,
-    _reference_repr,
-    _resolve_shared,
     _sorted_finite,
+    q66,
 )
+from eosquality.scores._inputs import _make_query_repr, _reference_repr, _resolve_shared
 from eosquality.shared.state import SharedFitState
 from eosquality.utils.logging import logger
 
@@ -120,9 +117,7 @@ class PercentileScore(ScoreComponent):
         )
         scaled = _reference_repr(shared, reference)
         self._fit_columns(scaled, list(shared.selected_columns))
-        aggregate = _aggregate_percentiles(
-            self._percentiles(scaled, self._per_feature(scaled))
-        )
+        aggregate = q66(self._percentiles(scaled, self._per_feature(scaled)))
         self._sorted_self_aggregates = _sorted_finite(aggregate, name)
         self._anchor = float(
             np.nanmean(_cdf_score(aggregate, self._sorted_self_aggregates))
@@ -160,16 +155,12 @@ class PercentileScore(ScoreComponent):
             query_repr = _make_query_repr(self._shared, query)
         per_feature = self._per_feature(query_repr)
         per_feature_pct = self._percentiles(query_repr, per_feature)
-        score = _cdf_score(
-            _aggregate_percentiles(per_feature_pct), self._sorted_self_aggregates
-        )
+        score = _cdf_score(q66(per_feature_pct), self._sorted_self_aggregates)
         idx = list(query.index)
         columns = list(self._shared.selected_columns)
         return PercentileRunResult(
             score=pd.Series(score, index=idx, name=f"{self.SCORE}_pct"),
-            score_raw=pd.Series(
-                _nan_aggregate(per_feature), index=idx, name=f"{self.SCORE}_raw"
-            ),
+            score_raw=pd.Series(q66(per_feature), index=idx, name=f"{self.SCORE}_raw"),
             per_feature=pd.DataFrame(per_feature, index=idx, columns=columns),
             per_feature_pct=pd.DataFrame(per_feature_pct, index=idx, columns=columns),
             metadata={"anchor": self._anchor},

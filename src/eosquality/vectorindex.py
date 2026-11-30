@@ -1,6 +1,7 @@
 """VectorIndex: pre-computed Morgan vector index for molecular kNN.
 
-Built per training column (``training/state.py``) for the training scores.
+Built once per distinct training set (``training/state.py``; the columns of a
+panel share one) for the training scores.
 """
 
 from __future__ import annotations
