@@ -101,3 +101,5 @@ docstring-code-line-length = 50
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A test stalled for this long dumps every thread's stack (it is not killed).
+faulthandler_timeout = 120
