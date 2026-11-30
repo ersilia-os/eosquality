@@ -33,7 +33,7 @@ A column's percentile table is the mid-rank of the density among the
 reference's own densities, kept as a 65536-bin histogram of them
 (:func:`density_histograms`, saved); the table is derived from it
 (:func:`percentile_tables`). Densities that are exactly equal (a binary or
-constant column) fall in one bin and tie at half weight, as before.
+constant column) fall in one bin and tie at half weight.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ import numpy as np
 from eosquality._files import save_array
 from eosquality._layout import COUNT_LUTS_FILE, DENSITY_HIST_FILE
 from eosquality.scores._base import require_file
-from eosquality.scores._helpers import _nan_aggregate
+from eosquality.scores._calibration import q66
 from eosquality.scores._percentile_score import PercentileScore
 
 _INT8_MAX_VAL = 127
@@ -83,7 +83,7 @@ class Typicality(PercentileScore):
 
     def _per_feature(self, scaled: np.ndarray) -> np.ndarray:
         assert self._count_luts is not None
-        return compute_typicality(scaled, self._count_luts)[0]
+        return _densities(scaled, self._count_luts)
 
     def _percentiles(self, scaled: np.ndarray, per_feature: np.ndarray) -> np.ndarray:
         assert self._pct_tables is not None
@@ -218,20 +218,28 @@ def compute_typicality(
         per-feature expectation as ``n_features`` grows; downstream CDF
         calibration re-spreads it to uniform under the reference.
     """
+    per_feature = _densities(scaled_values, count_luts)
+    return per_feature, q66(per_feature)
+
+
+def _densities(scaled_values: np.ndarray, count_luts: np.ndarray) -> np.ndarray:
+    """Per-feature typicality alone: ``count / max_count``, interpolated.
+
+    What :func:`compute_typicality` returns first, without the row aggregate,
+    which the fit never needs and the run computes once.
+    """
     n_query = scaled_values.shape[0]
     n_features = scaled_values.shape[1] if scaled_values.ndim > 1 else 0
     if n_features == 0:
-        return np.ones((n_query, 0)), np.full(n_query, np.nan)
+        return np.ones((n_query, 0))
     if count_luts.shape != (_LUT_SIZE, n_features):
         raise ValueError(
             f"count_luts must have shape ({_LUT_SIZE}, {n_features}); "
             f"got {count_luts.shape}."
         )
-
     col_max = count_luts.max(axis=0).astype(np.float64)
     col_max[col_max <= 0] = 1.0
-    per_feature = _interpolate(count_luts, scaled_values) / col_max[None, :]
-    return per_feature, _nan_aggregate(per_feature)
+    return _interpolate(count_luts, scaled_values) / col_max[None, :]
 
 
 def density_histograms(
@@ -256,7 +264,7 @@ def density_histograms(
     n_features = scaled_reference.shape[1]
     hist = np.zeros((_N_BINS, n_features), dtype=np.int32)
     for j in range(n_features):
-        density = compute_typicality(scaled_reference[:, [j]], count_luts[:, [j]])[0]
+        density = _densities(scaled_reference[:, [j]], count_luts[:, [j]])
         valid = np.isfinite(density[:, 0])
         hist[:, j] = np.bincount(_density_bin(density[valid, 0]), minlength=_N_BINS)
     return hist
@@ -267,7 +275,7 @@ def percentile_tables(density_hist: np.ndarray) -> np.ndarray:
 
     The share of reference values whose density is in a lower bin plus half
     the share in the same bin, as in
-    :func:`~eosquality.scores._helpers._cdf_score`: the densest values score
+    :func:`~eosquality.scores._calibration._cdf_score`: the densest values score
     near 1, rare ones near 0. A column with no counted value gives NaN.
 
     Parameters

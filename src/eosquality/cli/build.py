@@ -146,8 +146,8 @@ def build_library(smiles: list[str], output: str | pathlib.Path, name: str) -> N
 
     from eosquality.library.physchem_cache import write_cache
     from eosquality.library.reference import KEYS_FILE, METADATA_FILE, SMILES_FILE
-    from eosquality.scores._helpers import _standardize_all
     from eosquality.scores._match_keys import _layers, save_keys, unique_keys
+    from eosquality.utils.smiles import standardize_all
 
     final = pathlib.Path(output)
     if final.exists() and (not final.is_dir() or any(final.iterdir())):
@@ -159,7 +159,7 @@ def build_library(smiles: list[str], output: str | pathlib.Path, name: str) -> N
     work.chmod(0o777 & ~umask)
     try:
         pd.DataFrame({"smiles": smiles}).to_csv(work / SMILES_FILE, index=False)
-        standardised = [s for s in _standardize_all(smiles) if s]
+        standardised = [s for s in standardize_all(smiles) if s]
         molecules, scaffolds = _layers(standardised, "library InChIKey layers")
         molecule_keys, scaffold_keys = unique_keys(molecules), unique_keys(scaffolds)
         save_keys(work / KEYS_FILE, molecule_keys, scaffold_keys)

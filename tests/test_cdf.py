@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from eosquality.scores._helpers import _cdf_score, _nan_aggregate
+from eosquality.scores._calibration import _cdf_score, q66
 
 
 def test_reference_scores_average_one_half_with_ties():
@@ -36,14 +36,14 @@ def test_empty_reference_raises():
 
 def test_nan_aggregate_ignores_missing_features():
     per_feature = np.array([[0.2, np.nan, 0.2], [np.nan, np.nan, np.nan]])
-    agg = _nan_aggregate(per_feature)
+    agg = q66(per_feature)
     assert agg[0] == pytest.approx(0.2)
     assert np.isnan(agg[1])
 
 
 def test_large_inputs_give_the_same_scores_as_small_ones(monkeypatch):
     """Looking the values up in sorted order is an optimisation, not a change."""
-    from eosquality.scores import _helpers
+    from eosquality.scores import _calibration as _helpers
 
     rng = np.random.default_rng(0)
     reference = np.sort(rng.integers(0, 50, 400).astype(float))  # many ties

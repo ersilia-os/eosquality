@@ -39,13 +39,10 @@ import pandas as pd
 from eosquality._files import write_json
 from eosquality._layout import STATE_FILE, set_key
 from eosquality.scores._base import ScoreComponent, read_json
-from eosquality.scores._helpers import _cdf_score
+from eosquality.scores._calibration import _cdf_score, q66
 from eosquality.scores._physchem_domain import PhyschemDomain
-from eosquality.scores._training_helpers import (
-    SUMMARY_QUANTILE,
-    QueryFeatures,
-    _columns_summary,
-)
+from eosquality.scores._query import QueryFeatures
+from eosquality.scores._training_helpers import SUMMARY_QUANTILE
 from eosquality.training.state import TrainingFitState
 from eosquality.utils import console
 from eosquality.utils.logging import logger
@@ -80,7 +77,7 @@ class TrainingPhyschem(ScoreComponent):
         Parameters
         ----------
         training : TrainingFitState
-            Training sets and their per-column indices.
+            Training sets and their fingerprint indices.
 
         Returns
         -------
@@ -150,10 +147,10 @@ class TrainingPhyschem(ScoreComponent):
                 distance = measured[id(domain)]
                 raw[rows, j] = distance
                 calibrated[rows, j] = _cdf_score(distance, domain.sorted_distances)
-        summary_distance = _columns_summary(raw)
+        summary_distance = q66(raw)
         return TrainingPhyschemRunResult(
             score=pd.Series(
-                1.0 - _columns_summary(calibrated),
+                1.0 - q66(calibrated),
                 index=idx,
                 name="trn_physchem_pct",
             ),

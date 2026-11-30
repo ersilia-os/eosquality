@@ -19,8 +19,8 @@ from eosquality.exceptions import SchemaError
 from eosquality.library.identity import LIBRARY_ID
 from eosquality.library.reference import ReferenceLibrary
 from eosquality.schema.infer import validate_against_schema
-from eosquality.scores._helpers import _make_query_repr, query_keys
-from eosquality.scores._training_helpers import QueryFeatures
+from eosquality.scores._inputs import _make_query_repr
+from eosquality.scores._query import QueryFeatures, query_keys
 from eosquality.shared.fit import fit_shared
 from eosquality.shared.state import SharedFitState
 from eosquality.utils import console

@@ -179,13 +179,13 @@ def test_the_pool_pins_blas_threads_for_its_workers_and_restores_the_environment
 
 
 def test_standardise_ignores_edges_and_rejects_inner_whitespace():
-    from eosquality.scores._helpers import _standardize
+    from eosquality.utils.smiles import standardize
 
-    assert _standardize("  CCO\n") == "CCO"
-    assert _standardize("CCO ethanol") is None  # RDKit would read "ethanol" as a name
-    assert _standardize("C C") is None
-    assert _standardize("   ") is None
-    assert _standardize(None) is None
+    assert standardize("  CCO\n") == "CCO"
+    assert standardize("CCO ethanol") is None  # RDKit would read "ethanol" as a name
+    assert standardize("C C") is None
+    assert standardize("   ") is None
+    assert standardize(None) is None
 
 
 @pytest.mark.parametrize("jobs", ["0", "-2"])

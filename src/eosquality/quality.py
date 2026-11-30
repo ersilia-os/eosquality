@@ -32,7 +32,7 @@ from eosquality.exceptions import (
 )
 from eosquality.results import RunResult
 from eosquality.schema.infer import infer_schema
-from eosquality.scores._training_helpers import QueryFeatures
+from eosquality.scores._query import QueryFeatures
 from eosquality.scores.extremity import Extremity
 from eosquality.scores.reference_match import ReferenceMatch
 from eosquality.scores.training_distance import TrainingDistance
@@ -175,7 +175,7 @@ class ErsiliaQuality:
         return self
 
     def run(self, query: pd.DataFrame) -> RunResult:
-        """Score query samples against the fitted reference population.
+        """Score query samples with every fitted score.
 
         Validates and scales the query once and passes it to each
         component's :meth:`run`.
@@ -278,7 +278,7 @@ class ErsiliaQuality:
         Returns
         -------
         ErsiliaQuality
-            A fitted instance with every component found in the folder.
+            A fitted instance with every score of the file.
         """
         return _artifacts.load(cls, path)
 

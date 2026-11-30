@@ -46,7 +46,7 @@ def compute_metadata(df: pd.DataFrame, eos_id: str, version: str) -> FitMetadata
     eos_id : str
         Validated EOS model identifier, e.g. ``"eos4e40"``.
     version : str
-        Validated dataset version, e.g. ``"v1"``.
+        Validated model version, e.g. ``"v1"``.
 
     Returns
     -------

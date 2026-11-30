@@ -7,9 +7,8 @@ seven kinds (``constant``, ``binary``, ``count_zero_mode``, ``count_shifted``,
 and emits a per-kind robust transform into a documented float region inside
 ``[-1, 1]``.
 
-This module keeps the eosquality-facing surface (``fit_transform``,
-``transform``, ``get_state``, ``from_state``) so the
-quality API and per-score code don't need to change. State persists as the
+This module is the eosquality-facing surface of that scaler (``fit_transform``,
+``transform``, ``get_state``, ``from_state``). State persists as the
 plain JSON-serialisable dict returned by ``eosframes.fit`` — see the
 ``shared/`` save/load helpers.
 
@@ -135,8 +134,8 @@ class PreprocessPipeline:
     def _transform_to_array(self, feature_df: pd.DataFrame) -> np.ndarray:
         """Apply ``eosframes.transform`` and return the values as float64.
 
-        eosframes returns float32 by default; the kNN distance code downstream
-        works in float64, so we widen here once instead of every call site.
+        eosframes returns float32 by default; the scores work in float64, so
+        the values are widened here once instead of at every call site.
         """
         assert self._params is not None
         scaled = eosframes.transform(feature_df, self._params, output_dtype="float32")

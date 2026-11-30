@@ -122,7 +122,7 @@ def fit_training(
 def save_training_state(
     state: TrainingFitState, root: str | pathlib.Path
 ) -> pathlib.Path:
-    """Write ``<root>/training_sets/`` (metadata, ids, per-column indices).
+    """Write ``<root>/training_sets/`` (metadata, ids, one index per distinct set).
 
     Parameters
     ----------
@@ -182,7 +182,7 @@ def load_training_state(root: str | pathlib.Path) -> TrainingFitState:
     Returns
     -------
     TrainingFitState
-        The loaded state, with one memory-mapped index per column.
+        The loaded state; columns measured on the same molecules share one index.
     """
     folder = pathlib.Path(root) / SUBFOLDER
     meta = read_json(folder / layout.METADATA_FILE)

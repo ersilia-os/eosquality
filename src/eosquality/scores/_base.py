@@ -11,8 +11,8 @@ Standalone use (``Typicality().fit(...).save(root)`` then
 ``Typicality.load(root)``) writes and reads ``shared/`` itself. The
 :class:`~eosquality.quality.ErsiliaQuality` orchestrator instead writes
 ``shared/`` once and passes the loaded state into each component's
-``load(root, shared=...)``, so the (large) shared state is serialised and
-deserialised only once per artifact.
+``load(root, shared=...)``, so the shared state is written and read only
+once per artifact.
 """
 
 from __future__ import annotations

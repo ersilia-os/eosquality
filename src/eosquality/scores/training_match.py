@@ -21,42 +21,34 @@ from __future__ import annotations
 
 import pathlib
 import time
-from dataclasses import dataclass, field
-from typing import Any
 
 import numpy as np
-import pandas as pd
 
 from eosquality._files import save_arrays
-from eosquality.scores._base import ScoreComponent
+from eosquality.scores._match import MatchRunResult, MatchScore
 from eosquality.scores._match_keys import (
     KEYS_FILE,
-    _flags,
     _layers,
     _scaffold,  # noqa: F401  (re-exported: the scaffold helper used by the tests)
     connectivity_layer,  # noqa: F401  (re-exported)
     load_keys,
     unique_keys,
 )
-from eosquality.scores._training_helpers import QueryFeatures
 from eosquality.training.state import TrainingFitState
 
 SUBFOLDER = "training_match"
 
 
-@dataclass
-class TrainingMatchRunResult:
+class TrainingMatchRunResult(MatchRunResult):
     """Result returned by :meth:`TrainingMatch.run`."""
 
-    match: pd.Series  # (n_query,) Int64: 1 / 0, NA for unparsable rows
-    scaffold: pd.Series  # (n_query,) Int64: 1 / 0, NA for no scaffold
-    metadata: dict[str, Any] = field(default_factory=dict)
 
-
-class TrainingMatch(ScoreComponent):
+class TrainingMatch(MatchScore):
     """Connectivity-layer match of a query against all training molecules."""
 
     NAME = SUBFOLDER
+    PREFIX = "trn"
+    RESULT = TrainingMatchRunResult
     USES_SHARED = False  # X only: needs the training sets, not the reference
     USES_TRAINING = True
 
@@ -91,44 +83,9 @@ class TrainingMatch(ScoreComponent):
         self._finish_fit(t0)
         return self
 
-    def run(
-        self, query: pd.DataFrame, features: QueryFeatures | None = None
-    ) -> TrainingMatchRunResult:
-        """Flag each query that matches a training molecule or scaffold.
-
-        Parameters
-        ----------
-        query : pandas.DataFrame
-            Needs an ``input`` SMILES column.
-        features : QueryFeatures, optional
-            The query's standardised SMILES, shared with the other training
-            scores (built from ``query`` when omitted).
-
-        Returns
-        -------
-        TrainingMatchRunResult
-        """
-        self._check_fitted()
+    def _known_keys(self) -> tuple[np.ndarray, np.ndarray]:
         assert self._molecules is not None and self._scaffolds is not None
-        if features is None:
-            features = QueryFeatures.from_frame(query)
-        molecules, scaffolds = features.layers
-        idx = list(query.index)
-        match = pd.Series(pd.NA, index=range(len(idx)), dtype="Int64")
-        scaffold = match.copy()
-        rows = np.asarray(features.rows, dtype=int)
-        match.iloc[rows] = _flags(molecules, self._molecules).to_numpy()
-        scaffold.iloc[rows] = _flags(scaffolds, self._scaffolds).to_numpy()
-        match.index = scaffold.index = idx
-        match.name, scaffold.name = "trn_match", "trn_scaffold"
-        return TrainingMatchRunResult(
-            match=match,
-            scaffold=scaffold,
-            metadata={
-                "n_molecules": self.n_molecules,
-                "n_scaffolds": self.n_scaffolds,
-            },
-        )
+        return self._molecules, self._scaffolds
 
     def _save_own(self, folder: pathlib.Path) -> None:
         assert self._molecules is not None and self._scaffolds is not None
@@ -173,13 +130,3 @@ class TrainingMatch(ScoreComponent):
         self._check_fitted()
         assert self._scaffolds is not None
         return len(self._scaffolds)
-
-    @property
-    def fit_summary(self) -> str:
-        """One line for the fit log.
-
-        Returns
-        -------
-        str
-        """
-        return f"{self.n_molecules:,} structures · {self.n_scaffolds:,} scaffolds"

@@ -13,7 +13,7 @@ class ColumnSpec:
 
 @dataclass
 class Schema:
-    """Full schema for a DataFrame, inferred or user-supplied."""
+    """The output columns of a model, inferred from its reference predictions."""
 
     columns: list[ColumnSpec] = field(default_factory=list)
 
