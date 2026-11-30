@@ -278,12 +278,6 @@ def run_training(
     extras: dict[str, Any] = {}
     if features is None:
         features = QueryFeatures.from_frame(query)
-    n_bad = features.n_rows - len(features.smiles)
-    if n_bad and eq._shared is None:  # the reference modality already warned
-        logger.warning(
-            f"{n_bad:,} query row(s) have a missing or unparsable SMILES; their "
-            "training scores are NaN."
-        )
     with console.section("Training modality"):
         for component, instance in fitted:
             name = score_name(component)
