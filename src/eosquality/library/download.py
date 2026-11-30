@@ -150,6 +150,12 @@ def _download_one(src: str, dst: pathlib.Path, progress: Progress) -> int:
             out.write(chunk)
             written += len(chunk)
             progress.update(task, advance=len(chunk))
+    # A connection closed early ends the read loop without an error.
+    if length and length.isdigit() and written != int(length):
+        raise LibraryDownloadError(
+            f"Incomplete download of {src}: {written:,} of {int(length):,} bytes. "
+            "Run the command again."
+        )
     return written
 
 

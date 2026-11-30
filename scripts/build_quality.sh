@@ -24,8 +24,10 @@
 #     (~/.eosquality/), ./data/indices/ or EOSQUALITY_REFERENCE_LIBRARY_PATH.
 #     Its smiles.csv is the molecule list given to isaura
 #
-# Only the zip is kept: the fit log is deleted (it names local paths, and
-# output/ is uploaded as a whole). Nothing is uploaded. All progress goes to stderr; stdout prints only the
+# The model is fitted in a temporary folder and moved into the store only once
+# it has passed the checks, so a failed run never touches a stored file. Only
+# the zip is kept: the fit log names local paths, and output/ is uploaded as
+# a whole. Nothing is uploaded. All progress goes to stderr; stdout prints only the
 # final zip path.
 
 set -euo pipefail
@@ -88,23 +90,35 @@ isaura pull -i "$REF_LIB" -m "$MODEL_ID" -v "$VERSION" -pn "$PROJECT_NAME" >&2
 log "[2/3] reading precalculations → $(basename "$REFERENCE") …"
 isaura read -i "$REF_LIB" -m "$MODEL_ID" -v "$VERSION" -pn "$PROJECT_NAME" -o "$REFERENCE" >&2
 
-# --- 3. fit eosquality, straight into the store ------------------------------
+# --- 3. fit eosquality, check the file, then put it in the store -------------
+# Fitted in the work dir: a failed fit or check leaves the store untouched.
+FITTED="$WORK/${SNAPSHOT}_domain.zip"
+log "[3/3] fitting eosquality (reference + training sets) …"
+eosquality fit -r "$REFERENCE" -t "$TRAINING" -a "$FITTED" >&2
+
+# Both modalities must be in the file, and a pre-fit on the canonical library
+# records its identity, never a local path.
+python - "$FITTED" <<'PY' || die "the fitted file is not fit for the store (see above)"
+import json, sys, zipfile
+
+with zipfile.ZipFile(sys.argv[1]) as package:
+    manifest = json.loads(package.read("manifest.json"))
+    shared = json.loads(package.read("reference_mode/shared/metadata.json"))
+problems = []
+if sorted(manifest["modalities"]) != ["reference", "training"]:
+    problems.append(f"modalities are {manifest['modalities']}, not reference + training")
+if shared["library_path"]:
+    problems.append("a local library path is recorded; fit on the canonical library")
+for problem in problems:
+    print(f"error: {problem}", file=sys.stderr)
+sys.exit(bool(problems))
+PY
+
+# Only the zip goes to the store: the fit log stays in the work dir.
 OUTDIR="$ROOT/output/${REF_BASENAME}"
 mkdir -p "$OUTDIR"
 ZIP="$OUTDIR/${SNAPSHOT}_domain.zip"
-rm -f "$ZIP" "${ZIP%.zip}.log"     # overwrite on re-run
-
-log "[3/3] fitting eosquality (reference + training sets) → ${ZIP} …"
-eosquality fit -r "$REFERENCE" -t "$TRAINING" -a "$ZIP" >&2
-
-# Both modalities must be in the file, and a pre-fit on the canonical library records its identity, never a local path.
-unzip -l "$ZIP" | grep -q "training_mode/training_sets/metadata.json" \
-    || die "the artifacts have no training modality"
-unzip -p "$ZIP" reference_mode/shared/metadata.json | grep -q '"library_path": ""' \
-    || die "the artifacts record a local library path; fit on the canonical library"
-
-# `fit` writes its log next to the file; output/ must hold the store only.
-rm -f "${ZIP%.zip}.log"
+mv -f "$FITTED" "$ZIP"
 
 log "done. To publish: eosvc upload --path output/${REF_BASENAME}/${SNAPSHOT}_domain.zip"
 printf '%s\n' "$ZIP"

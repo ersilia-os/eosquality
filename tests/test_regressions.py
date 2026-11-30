@@ -77,3 +77,69 @@ def test_an_all_digit_key_column_is_not_an_output(reference, library, query):
     assert eq.schema_.column_names == plain.schema_.column_names
     assert eq.metadata_.n_features == len(eq.schema_.column_names)
     pd.testing.assert_frame_equal(eq.run(query).scores, plain.run(query).scores)
+
+
+def test_a_download_cut_short_is_refused(library, tmp_path, monkeypatch):
+    """A connection that closes early ends the read without an error."""
+    import urllib.request
+
+    from eosquality.library import download
+
+    real = urllib.request.urlopen
+
+    class Cut:
+        def __init__(self, response):
+            self._response = response
+            self.headers = response.headers
+            self._left = int(response.headers["Content-Length"]) // 2
+
+        def read(self, size):
+            chunk = self._response.read(min(size, self._left))
+            self._left -= len(chunk)
+            return chunk
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self._response.close()
+
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda src, timeout: Cut(real(src, timeout=timeout)),
+    )
+    with pytest.raises(download.LibraryDownloadError, match="Incomplete download"):
+        download.ensure_library_downloaded(
+            library.parent.as_uri() + "/",
+            library.name,
+            tmp_path / "cache",
+            "test_library",
+        )
+    assert not (tmp_path / "cache" / "test_library").exists()
+
+
+def test_a_damaged_physchem_cache_is_ignored(library, tmp_path):
+    """The descriptors are then computed; nothing fails."""
+    import shutil
+
+    from eosquality.library.physchem_cache import MATRIX_FILE, PhyschemCache
+
+    copy = shutil.copytree(library, tmp_path / "lib")
+    assert PhyschemCache.load(copy) is not None
+    matrix = copy / MATRIX_FILE
+    matrix.write_bytes(matrix.read_bytes()[:200])
+    assert PhyschemCache.load(copy) is None
+
+
+def test_details_follow_row_position_when_index_labels_repeat(training_dir, query):
+    """An index with repeated labels and an unparsable row once mixed rows up."""
+    eq = ErsiliaQuality().fit(training_sets=training_dir, eos_id="eos0aaa")
+    q = query.head(3)[["key", "input"]].copy()
+    q.loc[q.index[1], "input"] = "not a smiles"
+    plain = eq.run(q).training_details
+    q.index = [0, 0, 1]
+    repeated = eq.run(q).training_details
+    pd.testing.assert_frame_equal(repeated, plain)
+    assert pd.isna(repeated["nn_smiles"].iloc[1])
+    assert repeated["nn_smiles"].iloc[[0, 2]].notna().all()
