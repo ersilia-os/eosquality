@@ -178,10 +178,11 @@ class TrainingDistance(ScoreComponent):
         neighbour_columns = _neighbours(
             [self._training.columns[n] for n in names], neighbours
         )
+        # By position, not by label: a query index may repeat its labels.
         for name, values in neighbour_columns.items():
-            details[name] = pd.Series(
-                values, index=[idx[i] for i in rows], dtype=object
-            )
+            column = np.full(len(idx), np.nan, dtype=object)
+            column[rows] = values
+            details[name] = column
         details = details[DETAIL_COLUMNS].reset_index(drop=True)
         details["nn1_similarity"] = details["nn1_similarity"].astype(float)
         return TrainingDistanceRunResult(

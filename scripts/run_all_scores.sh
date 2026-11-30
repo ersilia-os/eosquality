@@ -19,7 +19,7 @@
 # corpus from data/examples/reference/. To skip a dataset for a model, remove
 # the corresponding *_1000_<eos>_v1.csv file from data/examples/query/.
 
-set -eu
+set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
@@ -44,14 +44,11 @@ for FIT_INPUT in "${FIT_FILES[@]}"; do
 
     ARTIFACTS="$OUT_DIR/artifacts/${EOS}_v1_domain.zip"
     TRAINING="$EXAMPLES/training/training_${EOS}_v1"
-    rm -f "$ARTIFACTS"
-    if [ -d "$TRAINING" ]; then
-        echo "==> [$EOS] eosquality fit (reference + training sets) → $ARTIFACTS"
-        eosquality fit -r "$FIT_INPUT" -t "$TRAINING" -a "$ARTIFACTS"
-    else
-        echo "==> [$EOS] eosquality fit (reference) → $ARTIFACTS"
-        eosquality fit -r "$FIT_INPUT" -a "$ARTIFACTS"
-    fi
+    rm -f "$ARTIFACTS" "${ARTIFACTS%.zip}.log"   # logs are appended to: start clean
+    FIT_ARGS=(-r "$FIT_INPUT")
+    [ -d "$TRAINING" ] && FIT_ARGS+=(-t "$TRAINING")
+    echo "==> [$EOS] eosquality fit (${FIT_ARGS[*]}) → $ARTIFACTS"
+    eosquality fit "${FIT_ARGS[@]}" -a "$ARTIFACTS"
 
     shopt -s nullglob
     QUERY_FILES=("$EXAMPLES"/query/*_1000_"${EOS}"_v1.csv)
@@ -69,7 +66,7 @@ for FIT_INPUT in "${FIT_FILES[@]}"; do
 
         echo "==> [$EOS] eosquality run ($DATASET) → $OUTPUT"
         rm -f "$OUTPUT" "${OUTPUT%.csv}.training_details.csv" \
-            "${OUTPUT%.csv}.reference_details.csv"
+            "${OUTPUT%.csv}.reference_details.csv" "${OUTPUT%.csv}.log"
         eosquality run \
             -i "$QUERY_INPUT" \
             -a "$ARTIFACTS" \

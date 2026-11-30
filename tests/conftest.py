@@ -144,15 +144,19 @@ def edit_package(package, edit, *, sign: bool = True) -> None:
 
 @pytest.fixture(autouse=True)
 def _no_user_library(tmp_path_factory, monkeypatch):
-    """Hide the developer's own ``~/.eosquality`` library from every test.
+    """Hide the developer's own library from every test.
 
-    A machine where ``eosquality setup`` has run would otherwise resolve the
-    canonical library (and its 1.2 GB physchem cache) in tests that expect none.
+    A machine with the canonical library in ``~/.eosquality``, in
+    ``./data/indices/`` or in the environment would otherwise resolve it (and
+    its 1.2 GB physchem cache) in tests that expect none.
     """
     from eosquality.library import identity
 
     empty = tmp_path_factory.mktemp("user_cache")
     monkeypatch.setattr(identity, "user_cache_dir", lambda: empty)
+    monkeypatch.chdir(empty)  # no ./data/indices/ here
+    monkeypatch.delenv("EOSQUALITY_REFERENCE_LIBRARY_PATH", raising=False)
+    monkeypatch.delenv("EOSQUALITY_REFERENCE_BASE_URL", raising=False)
 
 
 @pytest.fixture(scope="session")

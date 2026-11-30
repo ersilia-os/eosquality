@@ -58,7 +58,7 @@ from eosquality.utils import console
 @click.option(
     "--max-samples",
     default=None,
-    type=int,
+    type=click.IntRange(min=1),
     metavar="N",
     help="Truncate input to the first N molecules (for testing).",
 )

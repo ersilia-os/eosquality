@@ -100,6 +100,10 @@ class PhyschemCache:
     def load(cls, folder: str | pathlib.Path) -> PhyschemCache | None:
         """Open the cache of a library folder, or ``None`` when it cannot be used.
 
+        A cache that is absent, from another RDKit, of another shape or
+        unreadable is ignored: the descriptors are then computed, with the
+        same values.
+
         Parameters
         ----------
         folder : str or pathlib.Path
@@ -112,16 +116,20 @@ class PhyschemCache:
         folder = pathlib.Path(folder)
         if not all((folder / name).is_file() for name in CACHE_FILES):
             return None
-        from eosquality.library.reference import ReferenceLibrary
-
-        stored = ReferenceLibrary(folder).metadata.get("rdkit_version")
         from rdkit import __version__ as current
 
-        if stored and stored != current:
-            logger.debug(f"physchem cache ignored: built with RDKit {stored}")
+        from eosquality.library.reference import ReferenceLibrary
+
+        try:
+            stored = ReferenceLibrary(folder).metadata.get("rdkit_version")
+            if stored and stored != current:
+                logger.debug(f"physchem cache ignored: built with RDKit {stored}")
+                return None
+            hashes = np.load(folder / HASHES_FILE)
+            matrix = np.load(folder / MATRIX_FILE, mmap_mode="r")
+        except (OSError, ValueError) as exc:  # truncated or damaged files
+            logger.debug(f"physchem cache ignored: unreadable ({exc})")
             return None
-        hashes = np.load(folder / HASHES_FILE)
-        matrix = np.load(folder / MATRIX_FILE, mmap_mode="r")
         if matrix.shape != (len(hashes), N_DESCRIPTORS):
             logger.debug(f"physchem cache ignored: shape {matrix.shape}")
             return None

@@ -425,3 +425,13 @@ def test_max_features_is_an_option_and_is_recorded(files, capsys):
         art = str(files["tmp"] / f"bad{bad}_eos0aaa_v1_domain.zip")
         assert _run([*fit, "-a", art, "--max-features", bad]) == 2
     assert "positivenumberor'all'" in _err(capsys)
+
+
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_build_refuses_a_sample_count_below_one(tmp_path, value):
+    """A negative count used to drop molecules from the end without a word."""
+    csv = tmp_path / "ersilia_reference_library_v9.csv"
+    csv.write_text("smiles\nCCO\n")
+    build = ["build", "-i", str(csv), "-o", str(tmp_path / "lib")]
+    assert _run([*build, "--max-samples", value]) == 2
+    assert not (tmp_path / "lib").exists()
