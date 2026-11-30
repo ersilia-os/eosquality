@@ -435,3 +435,15 @@ def test_build_refuses_a_sample_count_below_one(tmp_path, value):
     build = ["build", "-i", str(csv), "-o", str(tmp_path / "lib")]
     assert _run([*build, "--max-samples", value]) == 2
     assert not (tmp_path / "lib").exists()
+
+
+def test_verbose_shows_the_failure_behind_an_error_message(tmp_path, capsys):
+    """``-v`` promises tracebacks, also for the errors the CLI words itself."""
+    build = ["build", "-i", str(tmp_path / "ersilia_reference_library_v9.csv")]
+    build += ["-o", str(tmp_path / "lib")]
+    assert _run(build) == 1
+    assert "Traceback" not in capsys.readouterr().err
+    assert _run([*build, "-v"]) == 1
+    err = capsys.readouterr().err
+    assert "could not read library file" in " ".join(err.split())
+    assert "Traceback" in err and "FileNotFoundError" in err

@@ -7,12 +7,17 @@ import pathlib
 import shutil
 import tempfile
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
 import click
 
 from eosquality import set_verbosity
 from eosquality.utils import console, parallel
+from eosquality.utils.identifiers import model_from_names, package_stem
 from eosquality.utils.logging import logger
+
+if TYPE_CHECKING:  # heavy imports happen inside the commands, not at CLI start-up
+    import pandas as pd
 
 
 class CliError(Exception):
@@ -33,6 +38,62 @@ def require_new_path(path: str, what: str = "output path") -> None:
         raise CliError(
             f"{what} '{path}' already exists; delete or move it before re-running."
         )
+
+
+def read_csv(path: str, what: str) -> pd.DataFrame:
+    """Read a CSV given on the command line.
+
+    Parameters
+    ----------
+    path : str
+        The file.
+    what : str
+        How to name it in the error message, e.g. ``"query CSV"``.
+
+    Returns
+    -------
+    pandas.DataFrame
+
+    Raises
+    ------
+    CliError
+        If the file cannot be read, whatever the reason.
+    """
+    import pandas as pd
+
+    try:
+        return pd.read_csv(path)
+    except Exception as exc:  # missing, not a CSV, truncated archive, bad encoding…
+        raise CliError(f"could not read {what} '{path}': {exc}") from exc
+
+
+def resolve_model(paths: dict[str, str | None], artifacts: str) -> tuple[str, str]:
+    """The model named by a command's paths, which must all agree.
+
+    Parameters
+    ----------
+    paths : dict of str to (str or None)
+        Option (for messages, e.g. ``"--reference"``) → path named
+        ``[prefix_]<eos_id>_<version>``; options that were not given are ``None``.
+    artifacts : str
+        The ``--artifacts`` file, ``[prefix_]<eos_id>_<version>_domain.zip``.
+
+    Returns
+    -------
+    tuple of (str, str)
+        ``(eos_id, version)``.
+
+    Raises
+    ------
+    CliError
+        If a name does not follow its rule or the names disagree.
+    """
+    named = {option: path for option, path in paths.items() if path is not None}
+    try:
+        named["--artifacts"] = package_stem(artifacts)
+        return model_from_names(named)
+    except ValueError as exc:
+        raise CliError(str(exc)) from exc
 
 
 def run_command(fn, *, verbose: bool, command: str, jobs: int | None = None) -> None:
@@ -69,6 +130,8 @@ def run_command(fn, *, verbose: bool, command: str, jobs: int | None = None) -> 
             fn()
     except CliError as exc:
         console.echo(f"[bold red]error:[/] {console.plain(exc)}", "error")
+        if verbose and exc.__cause__ is not None:  # the failure behind the message
+            console.console.print_exception()
         ctx.exit(1)
     except KeyboardInterrupt:
         console.echo("[bold red]interrupted[/]", "error")

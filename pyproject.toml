@@ -34,7 +34,7 @@ dependencies = [
   "rdkit==2026.3.1",
   "loguru>=0.7.3,<1",
   "numpy>=2.4.4,<3",
-  "packaging>=26.0",
+  "packaging>=26.0,<27",
   "pandas>=3.0.2,<4",
   "psutil>=7.2.2,<8",
   "rich>=15.0.0,<16",
@@ -75,8 +75,9 @@ indent-width = 4
 target-version = "py311"
 
 [tool.ruff.lint]
-# Org standard (D101, D102, E4, E9, F, I, W) plus bugbear (B) and pyupgrade (UP).
-select = ["B", "D101", "D102", "E4", "E9", "F", "I", "UP", "W"]
+# Org standard (D101, D102, E4, E9, F, I, W) plus bugbear (B), pyupgrade (UP)
+# and docstrings on modules and functions (D100, D103), which this project requires.
+select = ["B", "D100", "D101", "D102", "D103", "E4", "E9", "F", "I", "UP", "W"]
 ignore = ["D104", "D105", "D107"]
 fixable = ["ALL"]
 unfixable = []
@@ -89,7 +90,7 @@ convention = "numpy"
 known-first-party = ["eosquality"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D101", "D102"]
+"tests/**" = ["D100", "D101", "D102", "D103"]
 
 [tool.ruff.format]
 quote-style = "double"

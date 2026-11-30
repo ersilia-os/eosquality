@@ -11,23 +11,21 @@ connectivity keys that ``ref_match`` / ``ref_scaffold`` look up, and the raw
 physchem descriptors of its molecules (a cache for the training scores).
 """
 
-import json
-import os
 import pathlib
 import time
-from datetime import UTC, datetime
 
 import click
 
 from eosquality.cli._common import (
     CliError,
     jobs_option,
+    read_csv,
     require_new_path,
     run_command,
     verbose_option,
 )
+from eosquality.library.build import build_library
 from eosquality.utils import console
-from eosquality.utils.versions import package_version
 
 
 @click.command(
@@ -101,91 +99,13 @@ def build(
 
 def _read_library(input_path: str, max_samples: int | None) -> list[str]:
     """SMILES of the library CSV, optionally truncated."""
-    import pandas as pd
-
-    try:
-        df = pd.read_csv(input_path)
-    except Exception as exc:
-        raise CliError(f"could not read library file '{input_path}': {exc}") from exc
+    df = read_csv(input_path, "library file")
     if "smiles" not in df.columns:
         raise CliError(
             f"library CSV must contain a 'smiles' column (found: {list(df.columns)})"
         )
     smiles = list(df["smiles"])
     return smiles[:max_samples] if max_samples else smiles
-
-
-def build_library(smiles: list[str], output: str | pathlib.Path, name: str) -> None:
-    """Write a library folder: SMILES, metadata, match keys and physchem cache.
-
-    The SMILES are standardised (largest fragment, canonical isomeric) before
-    their connectivity layers are taken, exactly as a query's are at run time.
-    The folder is written whole or not at all: the files are built in a
-    temporary folder next to ``output``, which is renamed to ``output`` only
-    once every file is complete, so an interrupted build leaves nothing behind.
-
-    Parameters
-    ----------
-    smiles : list of str
-        Library molecules, in order.
-    output : str or pathlib.Path
-        Folder to write; it must not exist, or be empty.
-    name : str
-        Library identity, stored as ``library_name``.
-
-    Raises
-    ------
-    FileExistsError
-        If ``output`` exists and is not an empty folder.
-    """
-    import shutil
-    import tempfile
-
-    import pandas as pd
-    from rdkit import __version__ as rdkit_version
-
-    from eosquality.library.physchem_cache import write_cache
-    from eosquality.library.reference import KEYS_FILE, METADATA_FILE, SMILES_FILE
-    from eosquality.scores._match_keys import _layers, save_keys, unique_keys
-    from eosquality.utils.smiles import standardize_all
-
-    final = pathlib.Path(output)
-    if final.exists() and (not final.is_dir() or any(final.iterdir())):
-        raise FileExistsError(f"{final} already exists and is not an empty folder.")
-    final.parent.mkdir(parents=True, exist_ok=True)
-    work = pathlib.Path(tempfile.mkdtemp(prefix=f".{final.name}.", dir=final.parent))
-    umask = os.umask(0)  # mkdtemp makes the folder private (0700); a library is shared
-    os.umask(umask)
-    work.chmod(0o777 & ~umask)
-    try:
-        pd.DataFrame({"smiles": smiles}).to_csv(work / SMILES_FILE, index=False)
-        standardised = [s for s in standardize_all(smiles) if s]
-        molecules, scaffolds = _layers(standardised, "library InChIKey layers")
-        molecule_keys, scaffold_keys = unique_keys(molecules), unique_keys(scaffolds)
-        save_keys(work / KEYS_FILE, molecule_keys, scaffold_keys)
-        n_physchem = write_cache(work, standardised)
-        with open(work / METADATA_FILE, "w") as f:
-            json.dump(
-                {
-                    "n_samples": len(smiles),
-                    "n_unparsable": len(smiles) - len(standardised),
-                    "n_molecule_keys": int(len(molecule_keys)),
-                    "n_scaffold_keys": int(len(scaffold_keys)),
-                    "n_physchem": n_physchem,
-                    "rdkit_version": rdkit_version,
-                    "eosquality_version": package_version(),
-                    "build_timestamp": datetime.now(tz=UTC).isoformat(),
-                    "library_name": name,
-                },
-                f,
-                indent=2,
-            )
-        if final.exists():
-            final.rmdir()  # empty, checked above
-        work.rename(final)
-    except BaseException:
-        shutil.rmtree(work, ignore_errors=True)
-        raise
 
 
 def _library_name(input_path: str, name: str | None) -> str:
