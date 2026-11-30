@@ -6,7 +6,7 @@ Each major version of `eosquality` ships exactly one reference library, `ersilia
 
 The same name is used everywhere:
 - the `library_name` field in the library folder's `metadata.json`
-- the source CSV stem under `data/libraries/`
+- the source CSV stem given to `eosquality build`
 - the library folder under `data/indices/`
 - the user-cache folder
 - the S3 path segment
@@ -48,8 +48,8 @@ Large files are not in git. They are kept in S3 with [eosvc](https://github.com/
 
 ```
 data/
-  libraries/ersilia_reference_library_v0.csv      the library's source CSV (input of `eosquality build`)
-  indices/ersilia_reference_library_v0/           the library folder (what `eosquality setup` downloads)
+  indices/ersilia_reference_library_v0/           the library folder (what `eosquality setup` downloads);
+                                                  its smiles.csv is the library's molecule list
   training/training_<eos_id>_<vN>/<column>.csv    training sets of the pre-fitted models
   examples/                                       the five example models (scripts/run_all_scores.sh)
     reference/emh_paper_<eos_id>_v1.csv           reference predictions
@@ -78,7 +78,7 @@ eosquality run -i query.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 
 Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the file against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
 
-**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) straight into the store file. It needs `data/libraries/` and `data/indices/` locally. Publish the result with:
+**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) straight into the store file. It needs `data/indices/` locally. Publish the result with:
 
 ```bash
 eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_domain.zip
@@ -104,13 +104,12 @@ The script checks that no local library path is recorded. The same fit gives the
 1. Bump `LIBRARY_ID` and the package major version together.
 2. Build the library folder from the new Ersilia SMILES CSV:
    ```bash
-   eosquality build --input data/libraries/ersilia_reference_library_v1.csv \
+   eosquality build --input ersilia_reference_library_v1.csv \
                     --output data/indices/ersilia_reference_library_v1/
    ```
-   The connectivity keys take a few minutes and the physchem descriptors about 25 minutes for the 1.35M molecules.
-3. Upload the CSV and the folder with [eosvc](https://github.com/ersilia-os/eosvc). The repo's `access.json` routes `data/` to the public bucket:
+   The CSV's name gives the library its identity. Its molecules are written into the folder as `smiles.csv`, so the CSV is not stored separately. The connectivity keys take a few minutes and the physchem descriptors about 25 minutes for the 1.35M molecules.
+3. Upload the folder with [eosvc](https://github.com/ersilia-os/eosvc). The repo's `access.json` routes `data/` to the public bucket:
    ```bash
-   eosvc upload --path data/libraries/ersilia_reference_library_v1.csv
    eosvc upload --path data/indices/ersilia_reference_library_v1/
    ```
 

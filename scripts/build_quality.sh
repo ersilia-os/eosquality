@@ -20,9 +20,9 @@
 # Prerequisites:
 #   - `isaura` and `eosquality` on PATH
 #   - local isaura MinIO engine running (`isaura engine --start`)
-#   - the library: data/libraries/<ref-library>.csv and
-#     data/indices/<ref-library>/ (`eosvc download --path data/libraries/`,
-#     `eosvc download --path data/indices/`)
+#   - the library folder data/indices/<ref-library>/
+#     (`eosvc download --path data/indices/`); its smiles.csv is the
+#     molecule list given to isaura
 #
 # The fit log is written next to the file, not inside it. Nothing is
 # uploaded. All progress goes to stderr; stdout prints only the
@@ -61,10 +61,9 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
 REF_BASENAME="ersilia_reference_library_v0"
-REF_LIB="$ROOT/data/libraries/${REF_BASENAME}.csv"
-[[ -f "$REF_LIB" ]] || die "reference library not found: $REF_LIB"
-[[ -d "$ROOT/data/indices/${REF_BASENAME}" ]] \
-    || die "library folder not found: data/indices/${REF_BASENAME} (eosvc download --path data/indices/)"
+REF_LIB="$ROOT/data/indices/${REF_BASENAME}/smiles.csv"
+[[ -f "$REF_LIB" ]] \
+    || die "library not found: data/indices/${REF_BASENAME}/smiles.csv (eosvc download --path data/indices/)"
 
 SNAPSHOT="${MODEL_ID}_${VERSION}"
 TRAINING="$ROOT/data/training/training_${SNAPSHOT}"

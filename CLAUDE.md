@@ -28,7 +28,7 @@ bash scripts/build_quality.sh eos4e40 v1   # pre-fit one Hub model into output/<
 conda run -n stylia python scripts/figures/<figure>.py   # writes docs/figures/
 ```
 
-**Storage (eosvc).** `data/` holds the library (`libraries/`, `indices/`), the training sets of pre-fitted models (`training/`) and the examples with their outputs (`examples/{reference,training,molecules,query,artifacts,scores}/`; `molecules/` holds the query sets as SMILES lists, `query/` each model's predictions on them). `output/` holds only the store of pre-fitted Hub models, `output/<library>/<eos_id>_<vN>_domain.zip` (the very file `fit` writes and `run` reads), named after eosframes' `<eos_id>_<vN>_transformer.json`. See `docs/reference-library.md`.
+**Storage (eosvc).** `data/` holds the library folder (`indices/<library>/`, whose `smiles.csv` is the one copy of the molecule list), the training sets of pre-fitted models (`training/`) and the examples with their outputs (`examples/{reference,training,molecules,query,artifacts,scores}/`; `molecules/` holds the query sets as SMILES lists, `query/` each model's predictions on them). `output/` holds only the store of pre-fitted Hub models, `output/<library>/<eos_id>_<vN>_domain.zip` (the very file `fit` writes and `run` reads), named after eosframes' `<eos_id>_<vN>_transformer.json`. See `docs/reference-library.md`.
 
 The package is installed in editable mode. A long `run_all_scores.sh` run imports `src/` at each CLI call, so edits made while it runs leak into later models. Pin a snapshot with `PYTHONPATH=<frozen copy>/src`.
 
