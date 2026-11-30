@@ -175,7 +175,7 @@ def write_manifest(eq, folder: pathlib.Path) -> None:
         ],
         "scores": list(eq._components()) + list(eq._training_components()),
         "max_features": eq._max_features,  # null: no cap
-        "fit_timestamp": _fit_timestamp(eq),
+        "fit_timestamp": eq._fit_timestamp,
         "versions": _versions(),
     }
     if eq._shared is not None:
@@ -280,16 +280,6 @@ def verify_manifest(folder: pathlib.Path) -> dict[str, Any]:
     return manifest
 
 
-def _fit_timestamp(eq) -> str:
-    """Time of the fit (ISO 8601, UTC): the reference's, else the first training score's."""
-    if eq._shared is not None and eq._shared.metadata.fit_timestamp:
-        return eq._shared.metadata.fit_timestamp
-    for component in eq._training_components().values():
-        if component._fit_timestamp:
-            return component._fit_timestamp
-    return ""
-
-
 def _versions() -> dict[str, str]:
     """Versions of Python and of the packages a fit depends on."""
     import importlib.metadata as _md
@@ -353,7 +343,12 @@ def load(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
     except BaseException:
         work.cleanup()
         raise
-    instance._unpacked = work  # removed with the instance
+    # The unpacked folder must outlive every object that reads from it on
+    # demand: the training indices open their file at the first query, and a
+    # training score taken from this instance can outlive the instance.
+    instance._unpacked = work
+    if instance._training is not None:
+        instance._training._workdir = work
     return instance
 
 
@@ -398,9 +393,10 @@ def load_folder(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
     scores = set(manifest.get("scores", []))
     instance = eq_cls()
     instance._max_features = manifest.get("max_features")
+    instance._fit_timestamp = manifest.get("fit_timestamp", "")
     if has_reference:
         _load_reference(instance, folder / REFERENCE_DIR, scores)
-        instance._shared.metadata.fit_timestamp = manifest.get("fit_timestamp", "")
+        instance._shared.metadata.fit_timestamp = instance._fit_timestamp
     if has_training:
         _load_training(instance, folder / TRAINING_DIR, scores)
     instance.is_fitted_ = True

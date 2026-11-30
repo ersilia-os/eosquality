@@ -10,8 +10,10 @@ from __future__ import annotations
 import pathlib
 import time
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from eosquality import _artifacts, _reference_modality, _training_modality
@@ -81,6 +83,7 @@ class ErsiliaQuality:
         self._shared: SharedFitState | None = None
         self._training: TrainingFitState | None = None
         self._max_features: int | None = None  # the column cap of the fit
+        self._fit_timestamp: str = ""  # ISO 8601 UTC, kept across save and load
         self._unpacked = None  # the temporary folder of a loaded package
         self.is_fitted_: bool = False
 
@@ -138,6 +141,7 @@ class ErsiliaQuality:
         )
         self._reset()
         self._max_features = max_features
+        self._fit_timestamp = datetime.now(tz=UTC).isoformat()
         t_start = time.perf_counter()
         console.set_active_color(console.STEP_COLORS["fit"])
         logger.info(f"fit | {eos_id} {version}")
@@ -214,6 +218,7 @@ class ErsiliaQuality:
         features = None  # standardised once, for the match and training scores
         if needs_input_col:
             features = QueryFeatures.from_frame(query)
+            _warn_invalid_smiles(query, features)
         if self._shared is not None:
             reference_details = _reference_modality.run_reference(
                 self, query, components, columns, metadata, features
@@ -429,6 +434,29 @@ class ErsiliaQuality:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _warn_invalid_smiles(query: pd.DataFrame, features: QueryFeatures) -> None:
+    """Warn once, naming the rows, when query SMILES are missing or unparsable.
+
+    Parameters
+    ----------
+    query : pandas.DataFrame
+        The query, with its ``input`` column.
+    features : QueryFeatures
+        The standardised query; ``rows`` are the positions that parsed.
+    """
+    n_bad = features.n_rows - len(features.smiles)
+    if not n_bad:
+        return
+    bad = np.setdiff1d(np.arange(features.n_rows), features.rows)
+    labels = query["key"] if "key" in query.columns else pd.Series(query.index)
+    shown = ", ".join(str(labels.iloc[i]) for i in bad[:5])
+    logger.warning(
+        f"{n_bad:,} query row(s) have a missing or unparsable SMILES "
+        f"({shown}{', …' if n_bad > 5 else ''}); their structure-based scores "
+        "(match flags and training scores) are NaN."
+    )
 
 
 def _score_table(scores: pd.DataFrame) -> None:

@@ -36,10 +36,10 @@ def infer_schema(df: pd.DataFrame) -> Schema:
     unexpected_non_numeric: list[str] = []
 
     for col in df.columns:
-        if pd.api.types.is_numeric_dtype(df[col]):
+        if col in ERSILIA_METADATA_COLUMNS:
+            pass  # Ersilia metadata, never an output: all-digit keys are numeric too
+        elif pd.api.types.is_numeric_dtype(df[col]):
             columns.append(ColumnSpec(name=str(col), kind="numeric"))
-        elif col in ERSILIA_METADATA_COLUMNS:
-            pass  # expected Ersilia metadata column — strip silently
         else:
             unexpected_non_numeric.append(str(col))
 
