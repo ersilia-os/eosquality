@@ -5,7 +5,6 @@ Built per training column (``training/state.py``) for the training scores.
 
 from __future__ import annotations
 
-import json
 import pathlib
 import time
 
@@ -14,6 +13,14 @@ from FPSim2 import FPSim2Engine
 from FPSim2.io import create_db_file
 from rdkit import __version__ as _RDKIT_VERSION
 
+from eosquality._files import read_json, read_lines, write_json, write_lines
+from eosquality._layout import (
+    INDEX_FILE,
+    INDEX_KNN_FILE,
+    INDEX_SMILES_FILE,
+    METADATA_FILE,
+)
+from eosquality.exceptions import IncompatibleArtifactsError
 from eosquality.utils import console
 from eosquality.utils.logging import logger
 
@@ -35,9 +42,10 @@ class VectorIndex:
     ----------
     smiles : list of str
         The molecules, in index row order.
-    knn_distances : numpy.ndarray
+    knn_distances : numpy.ndarray or None
         ``(n, max_k)`` Tanimoto distances to each molecule's nearest *other*
-        molecules, closest first.
+        molecules, closest first. ``None`` for an index loaded from saved
+        artifacts, which keep only what a query needs.
     h5_path : pathlib.Path
         The FPSim2 database inside the index folder.
     config : dict
@@ -47,7 +55,7 @@ class VectorIndex:
     def __init__(
         self,
         smiles: list[str],
-        knn_distances: np.ndarray,
+        knn_distances: np.ndarray | None,
         h5_path: pathlib.Path,
         config: dict,
     ) -> None:
@@ -95,7 +103,7 @@ class VectorIndex:
         output_dir = pathlib.Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         t0 = time.perf_counter()
-        h5_path = output_dir / "vector_index.h5"
+        h5_path = output_dir / INDEX_FILE
         create_db_file(
             [(smi, i) for i, smi in enumerate(smiles)],
             str(h5_path),
@@ -105,10 +113,8 @@ class VectorIndex:
         )
         engine = FPSim2Engine(str(h5_path), in_memory_fps=True)
         knn_distances = _self_knn_distances(engine, smiles, max_k)
-        np.save(output_dir / "knn_distances.npy", knn_distances)
-        (output_dir / "smiles.csv").write_text(
-            "smiles\n" + "".join(f"{s}\n" for s in smiles)
-        )
+        np.save(output_dir / INDEX_KNN_FILE, knn_distances)
+        write_lines(output_dir / INDEX_SMILES_FILE, ["smiles", *smiles])
         config = {
             "n_samples": len(smiles),
             "radius": radius,
@@ -116,7 +122,7 @@ class VectorIndex:
             "max_k": max_k,
             "rdkit_version": _RDKIT_VERSION,
         }
-        (output_dir / "metadata.json").write_text(json.dumps(config, indent=2))
+        write_json(output_dir / METADATA_FILE, config)
         logger.debug(
             f"vector index | {len(smiles):,} molecules | max_k={max_k} | "
             f"{time.perf_counter() - t0:.2f}s"
@@ -141,14 +147,18 @@ class VectorIndex:
         index_dir = pathlib.Path(index_dir)
         if not index_dir.is_dir():
             raise FileNotFoundError(f"No vector index folder at: {index_dir}")
-        smiles = (index_dir / "smiles.csv").read_text().splitlines()[1:]
-        config = json.loads((index_dir / "metadata.json").read_text())
+        smiles = read_lines(index_dir / INDEX_SMILES_FILE)[1:]
+        config = read_json(index_dir / METADATA_FILE)
         _check_rdkit_version(config)
-        # Memory-mapped: the full (n, max_k) arrays never need to be resident.
+        # The self-kNN distances serve the fit only; an index saved inside
+        # artifacts comes without them. Memory-mapped when present.
+        knn_path = index_dir / INDEX_KNN_FILE
         return cls(
             smiles=smiles,
-            knn_distances=np.load(index_dir / "knn_distances.npy", mmap_mode="r"),
-            h5_path=index_dir / "vector_index.h5",
+            knn_distances=np.load(knn_path, mmap_mode="r")
+            if knn_path.is_file()
+            else None,
+            h5_path=index_dir / INDEX_FILE,
             config=config,
         )
 
@@ -188,6 +198,11 @@ class VectorIndex:
         -------
         numpy.ndarray
         """
+        if self._knn_distances is None:
+            raise RuntimeError(
+                "This index was loaded from saved artifacts, which do not keep the "
+                "self-kNN distances (they serve the fit only). Rebuild the index."
+            )
         return np.ascontiguousarray(self._knn_distances[:, : self._check_k(k)])
 
     def _check_k(self, k: int) -> int:
@@ -262,10 +277,10 @@ class VectorIndex:
 
 
 def _check_rdkit_version(config: dict) -> None:
-    """Raise RuntimeError if the current RDKit differs from the index's."""
+    """Raise IncompatibleArtifactsError if the current RDKit differs from the index's."""
     stored = config.get("rdkit_version")
     if stored is not None and stored != _RDKIT_VERSION:
-        raise RuntimeError(
+        raise IncompatibleArtifactsError(
             f"RDKit version mismatch: the vector index was built with RDKit "
             f"{stored}, but this environment has RDKit {_RDKIT_VERSION}. Morgan "
             "vectors may differ between RDKit versions, which can silently "

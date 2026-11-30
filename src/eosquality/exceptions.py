@@ -26,3 +26,12 @@ class ArtifactVersionError(IncompatibleArtifactsError):
     install no longer reads (e.g. an earlier score formula). Refit with the
     current version.
     """
+
+
+class ArtifactIntegrityError(IncompatibleArtifactsError):
+    """Raised when saved artifacts do not match their ``manifest.json``.
+
+    A file is missing, has another size or another checksum than the one
+    recorded at fit time: the download, copy or extraction was incomplete, or
+    the files were changed afterwards. Fetch the artifacts again, or refit.
+    """

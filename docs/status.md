@@ -1,6 +1,6 @@
 # Project status
 
-**Status:** package `0.2.1`, library `ersilia_reference_library_v0` (1,355,109 molecules), artifact format 12, training format 14. The project is a work in progress. Typicality and extremity are functional and calibrated, and the reference and training match flags are exact lookups.
+**Status:** package `0.2.1`, library `ersilia_reference_library_v0` (1,355,109 molecules), artifact format 13, training format 15. The project is a work in progress. Typicality and extremity are functional and calibrated, and the reference and training match flags are exact lookups.
 
 ## Example results
 
@@ -35,7 +35,19 @@ The query sets, and how many of their molecules the reference library holds (`re
 
 **Redundancy.** For the single-output models typicality and extremity are nearly redundant (Spearman ρ −0.85 to −0.95, over all query sets: a value far from the centre is almost always a rare value); the panels of 3 and 49 outputs are less so (−0.60 and −0.36).
 
-**Cost.** On eos4e40, `fit` with reference and training sets takes about 13 s and `run` on 1,000 drugs about 11 s (about 4 s for molecules that are in the library, whose descriptors come from its cache), with the RDKit descriptors spread over the cores (`-j`). The largest training sets cost most: the cytotoxicity model (3 columns of 39,000 molecules, one shared index) fits in about 1.1 minutes, the ADMET panel (10 selected columns) in about 1.3 minutes. `eosquality build` of the 1.35M-molecule library takes about 30 minutes (the physchem descriptors dominate). The artifacts are 25–160 MB per model, mostly the training sets (their indices and physchem matrices, shared by columns measured on the same molecules) and the reference CDF tables (about 11 MB for typicality and 16 MB for extremity).
+**Cost.** On eos4e40, `fit` with reference and training sets takes about 13 s and `run` on 1,000 drugs about 11 s (about 4 s for molecules that are in the library, whose descriptors come from its cache), with the RDKit descriptors spread over the cores (`-j`). The largest training sets cost most: the cytotoxicity model (3 columns of 39,000 molecules, one shared index) fits in about 1.1 minutes, the ADMET panel (10 selected columns) in about 1.3 minutes. `eosquality build` of the 1.35M-molecule library takes about 30 minutes (the physchem descriptors dominate).
+
+**Artifact size.** Measured on the five example models:
+
+| model | folder | zipped |
+|---|---|---|
+| eos3b5e | 22 MB | 2 MB |
+| eos4e40 | 27 MB | 12 MB |
+| eos3804 | 29 MB | 14 MB |
+| eos42ez | 42 MB | 29 MB |
+| eos7m30 | 72 MB | 49 MB |
+
+The reference tables make up most of the zip: the two calibration tables of the 1.35M reference molecules (11 MB each, about 7.5 MB zipped) and the extremity table of each selected column (up to 5.4 MB per column; 22 MB for the 10 columns of eos7m30). The training modality adds little: about 6 MB zipped for the 39,000 molecules of eos42ez, mostly the physchem matrix.
 
 ## Decisions to review
 

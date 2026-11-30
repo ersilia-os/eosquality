@@ -61,6 +61,51 @@ def _cached_descriptors():
     physchem._compute_one = original
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _cached_index_files(tmp_path_factory):
+    """Build the FPSim2 file of each distinct molecule set once per test session.
+
+    Many tests fit the same training sets. FPSim2 builds an index with about
+    2,000 PyTables queries, which take a second on most machines but over 20 s
+    on some CI runners (Intel Xeon 6975P-C, Platinum 8573C), where the suite
+    then ran for more than 20 minutes.
+    """
+    import hashlib
+    import shutil
+
+    from eosquality import vectorindex
+
+    original = vectorindex.create_db_file
+    cache = tmp_path_factory.mktemp("index_files")
+
+    def cached(molecules, filename, *args, **kwargs):
+        key = hashlib.sha256(repr((list(molecules), args, kwargs)).encode()).hexdigest()
+        stored = cache / f"{key}.h5"
+        if not stored.exists():
+            original(molecules, str(stored), *args, **kwargs)
+        shutil.copyfile(stored, filename)
+
+    vectorindex.create_db_file = cached
+    yield
+    vectorindex.create_db_file = original
+
+
+def resign(folder) -> None:
+    """Rewrite the manifest's file list after a test edited a saved file.
+
+    For the tests of what the loader does with a readable but wrong file;
+    without this the checksum check refuses the edit first.
+    """
+    import json
+
+    from eosquality._artifacts import file_table
+
+    path = pathlib.Path(folder) / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["files"] = file_table(pathlib.Path(folder))
+    path.write_text(json.dumps(manifest))
+
+
 @pytest.fixture(autouse=True)
 def _no_user_library(tmp_path_factory, monkeypatch):
     """Hide the developer's own ``~/.eosquality`` library from every test.

@@ -22,15 +22,21 @@ The library's `vN` must equal the package's major version. Importing a release w
 Saved artifacts record the following in `reference_mode/shared/metadata.json`:
 - `library_id`
 - `eosquality_version`
-- `format_version` (the on-disk layout and score semantics; currently 12)
+- `format_version` (the on-disk layout and score semantics; currently 13)
 - `library_path` (for custom libraries)
 
-The training modality is versioned separately: `training_mode/training_sets/metadata.json` holds `training_format_version` (currently 14). Adding or changing the training modality therefore never invalidates reference artifacts.
+The training modality is versioned separately: `training_mode/training_sets/metadata.json` holds `training_format_version` (currently 15). Adding or changing the training modality therefore never invalidates reference artifacts.
+
+`manifest.json` records the fit time, the versions of Python, eosquality, RDKit, eosframes, FPSim2 and numpy, and the size and SHA-256 of every file.
 
 `ErsiliaQuality.load` rejects artifacts in these cases:
-- the format version is different, or the folder uses the old flat layout (no `reference_mode/` / `training_mode/`) → `ArtifactVersionError`; refit;
+- a file is missing, or differs in size or checksum from the manifest, or the manifest itself is missing → `ArtifactIntegrityError`; download or copy the artifacts again;
+- the RDKit differs from the one that built the training indices → `IncompatibleArtifactsError`; install that RDKit or refit;
+- the format version is different, the manifest lists no files, or the folder uses the old flat layout (no `reference_mode/` / `training_mode/`) → `ArtifactVersionError`; refit;
 - the library is not this install's canonical library and no custom library path is recorded → `IncompatibleArtifactsError`;
 - the package major version is different → `IncompatibleArtifactsError`.
+
+The last two are checked for every reference artifact, with or without `ref_match`.
 
 When an artifact is fit on the canonical library, only its identity is stored, not a path, so the artifact is portable between machines. The library is resolved again at run time (see [cli.md](cli.md#the-reference-library)).
 
@@ -70,7 +76,7 @@ unzip eos4e40_v1_quality.zip
 eosquality run -i query.csv -a eos4e40_v1 -o quality_eos4e40_v1.csv
 ```
 
-Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
+Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the unzipped folder against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
 
 **Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) and writes the zip. It needs `data/libraries/` and `data/indices/` locally. Publish the result with:
 
@@ -78,7 +84,9 @@ Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fet
 eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_quality.zip
 ```
 
-Refit and upload again after any change of `format_version` or of the library.
+The script checks that no local library path is recorded and writes the zip with fixed file times, so the same fit gives the same zip. Refit and upload again after any change of `format_version`, of the library, or of the pinned RDKit or FPSim2.
+
+**Trust.** The training index (`vector_index.h5`, written by FPSim2 through PyTables) contains pickled Python objects, which are executed when the file is read. Use pre-fits from the Ersilia bucket only. The manifest detects an incomplete or damaged download; it does not authenticate the source.
 
 ## Library folder contents
 

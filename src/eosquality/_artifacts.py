@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-import json
 import pathlib
 from typing import TYPE_CHECKING, Any
 
-from eosquality._registry import LIBRARY_USERS, SCORE_ORDER
-from eosquality.exceptions import ArtifactVersionError, IncompatibleArtifactsError
+from eosquality._files import file_digest, read_json, write_json
+from eosquality._layout import MANIFEST_FILE, REFERENCE_DIR, TRAINING_DIR
+from eosquality._registry import SCORE_ORDER
+from eosquality.exceptions import (
+    ArtifactIntegrityError,
+    ArtifactVersionError,
+    IncompatibleArtifactsError,
+)
 from eosquality.library.identity import LIBRARY_ID
 from eosquality.scores.extremity import Extremity
 from eosquality.scores.reference_match import ReferenceMatch
@@ -30,9 +35,12 @@ SCORE_CLASSES = {
     "extremity": Extremity,
     "match": ReferenceMatch,
 }
-# Artifacts layout: one subfolder per modality, either or both present.
-REFERENCE_DIR = "reference_mode"
-TRAINING_DIR = "training_mode"
+TRAINING_CLASSES = {
+    cls.NAME: cls for cls in (TrainingDistance, TrainingPhyschem, TrainingMatch)
+}
+# Packages whose version is recorded in the manifest. Only RDKit's is
+# enforced (by the files that depend on it); the rest document the fit.
+_RECORDED_PACKAGES = ("eosquality", "rdkit", "eosframes", "FPSim2", "numpy")
 
 
 def save(eq, path: str | pathlib.Path) -> pathlib.Path:
@@ -40,7 +48,8 @@ def save(eq, path: str | pathlib.Path) -> pathlib.Path:
 
     ``reference_mode/`` holds ``shared/`` and each reference score's subfolder;
     ``training_mode/`` holds ``training_sets/`` and each training score's
-    subfolder. ``manifest.json`` at the top is informational only.
+    subfolder. ``manifest.json`` at the top lists every file with its size
+    and SHA-256; :func:`load` checks them.
 
     Parameters
     ----------
@@ -121,6 +130,8 @@ def write_manifest(eq, folder: pathlib.Path) -> None:
             if present
         ],
         "scores": list(eq._components()) + list(eq._training_components()),
+        "fit_timestamp": _fit_timestamp(eq),
+        "versions": _versions(),
     }
     if eq._shared is not None:
         meta = eq._shared.metadata
@@ -130,8 +141,6 @@ def write_manifest(eq, folder: pathlib.Path) -> None:
             "n_features": meta.n_features,
             "n_features_selected": len(eq._shared.selected_columns),
             "library_id": meta.library_id,
-            "fit_timestamp": meta.fit_timestamp,
-            "eosquality_version": meta.eosquality_version,
         }
     if eq._training is not None:
         from eosquality.training.state import TRAINING_FORMAT_VERSION
@@ -142,14 +151,119 @@ def write_manifest(eq, folder: pathlib.Path) -> None:
                 name: {"n": col.n} for name, col in eq._training.columns.items()
             },
         }
-    with open(folder / "manifest.json", "w") as f:
-        json.dump(manifest, f, indent=2)
+    manifest["files"] = file_table(folder)
+    write_json(folder / MANIFEST_FILE, manifest)
+
+
+def file_table(folder: pathlib.Path) -> dict[str, dict[str, Any]]:
+    """Size and SHA-256 of every file of the two modality folders.
+
+    Parameters
+    ----------
+    folder : pathlib.Path
+        Artifacts folder.
+
+    Returns
+    -------
+    dict
+        Relative POSIX path → ``{"size", "sha256"}``, sorted by path.
+    """
+    files = sorted(
+        path
+        for mode in (REFERENCE_DIR, TRAINING_DIR)
+        for path in (folder / mode).rglob("*")
+        if path.is_file()
+    )
+    return {
+        path.relative_to(folder).as_posix(): {
+            "size": path.stat().st_size,
+            "sha256": file_digest(path),
+        }
+        for path in files
+    }
+
+
+def verify_manifest(folder: pathlib.Path) -> dict[str, Any]:
+    """Check an artifacts folder against its ``manifest.json``.
+
+    A partial download or extraction would otherwise load as an artifact
+    with fewer scores, or with a damaged table.
+
+    Parameters
+    ----------
+    folder : pathlib.Path
+        Artifacts folder.
+
+    Returns
+    -------
+    dict
+        The manifest.
+
+    Raises
+    ------
+    ArtifactVersionError
+        If the manifest has no file list (written before format 13).
+    ArtifactIntegrityError
+        If the manifest is missing, or a listed file is missing or differs.
+    """
+    path = folder / MANIFEST_FILE
+    if not path.is_file():
+        raise ArtifactIntegrityError(
+            f"No {MANIFEST_FILE} in {folder}: the artifacts are incomplete. "
+            "Download or copy them again, or refit."
+        )
+    manifest = read_json(path)
+    if "files" not in manifest:
+        raise ArtifactVersionError(
+            f"Artifacts at {folder} were written by an older eosquality (their "
+            f"{MANIFEST_FILE} lists no files). Refit with the current version."
+        )
+    for relative, expected in manifest["files"].items():
+        file = folder / relative
+        if not file.is_file():
+            problem = "is missing"
+        elif file.stat().st_size != expected["size"]:
+            problem = f"has {file.stat().st_size} bytes, not {expected['size']}"
+        elif file_digest(file) != expected["sha256"]:
+            problem = "does not match its checksum"
+        else:
+            continue
+        raise ArtifactIntegrityError(
+            f"Artifacts at {folder} are incomplete or corrupted: {relative} "
+            f"{problem}. Download or copy them again, or refit."
+        )
+    return manifest
+
+
+def _fit_timestamp(eq) -> str:
+    """Time of the fit (ISO 8601, UTC): the reference's, else the first training score's."""
+    if eq._shared is not None and eq._shared.metadata.fit_timestamp:
+        return eq._shared.metadata.fit_timestamp
+    for component in eq._training_components().values():
+        if component._fit_timestamp:
+            return component._fit_timestamp
+    return ""
+
+
+def _versions() -> dict[str, str]:
+    """Versions of Python and of the packages a fit depends on."""
+    import importlib.metadata as _md
+    import platform
+
+    versions = {"python": platform.python_version()}
+    for package in _RECORDED_PACKAGES:
+        try:
+            versions[package] = _md.version(package)
+        except _md.PackageNotFoundError:
+            versions[package] = "unknown"
+    return versions
 
 
 def load(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
     """Reconstruct an orchestrator from a saved artifacts folder.
 
-    Loads ``reference_mode/`` and/or ``training_mode/``, whichever exist.
+    Checks every file against ``manifest.json`` first, then loads
+    ``reference_mode/`` and/or ``training_mode/``, whichever the fit wrote.
 
     Parameters
     ----------
@@ -182,11 +296,14 @@ def load(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
         raise FileNotFoundError(
             f"No {REFERENCE_DIR}/ or {TRAINING_DIR}/ under {folder} — nothing to load."
         )
+    manifest = verify_manifest(folder)
+    scores = set(manifest.get("scores", []))
     instance = eq_cls()
     if has_reference:
-        _load_reference(instance, folder / REFERENCE_DIR)
+        _load_reference(instance, folder / REFERENCE_DIR, scores)
+        instance._shared.metadata.fit_timestamp = manifest.get("fit_timestamp", "")
     if has_training:
-        _load_training(instance, folder / TRAINING_DIR)
+        _load_training(instance, folder / TRAINING_DIR, scores)
     instance.is_fitted_ = True
     logger.success(
         f"Artifacts loaded from {folder} | modalities={instance.modalities_}"
@@ -194,37 +311,34 @@ def load(eq_cls, path: str | pathlib.Path) -> ErsiliaQuality:
     return instance
 
 
-def _load_training(instance, root: pathlib.Path) -> None:
-    """Fill ``instance`` with the training modality stored under ``root``."""
+def _load_training(instance, root: pathlib.Path, scores: set[str]) -> None:
+    """Fill ``instance`` with the training scores of the manifest, under ``root``."""
     instance._training = load_training_state(root)
-    for cls in (TrainingDistance, TrainingPhyschem, TrainingMatch):
-        if (root / cls.NAME).is_dir():
+    for name, cls in TRAINING_CLASSES.items():
+        if name in scores:
             component = cls.load(
                 root, shared=instance._shared, training=instance._training
             )
-            setattr(instance, cls.NAME, component)
+            setattr(instance, name, component)
 
 
-def _load_reference(instance, root: pathlib.Path) -> None:
-    """Fill ``instance`` with the reference modality stored under ``root``."""
-    present = [n for n in SCORE_ORDER if (root / n).is_dir()]
+def _load_reference(instance, root: pathlib.Path, scores: set[str]) -> None:
+    """Fill ``instance`` with the reference scores of the manifest, under ``root``."""
+    present = [n for n in SCORE_ORDER if n in scores]
     if not present:
-        raise FileNotFoundError(f"No reference score subfolders under {root}.")
+        raise FileNotFoundError(f"No reference scores recorded for {root}.")
     shared = load_shared(root)
-    check_artifacts_compatibility(
-        shared, has_library_scores=bool(set(present) & LIBRARY_USERS)
-    )
+    check_artifacts_compatibility(shared)
     instance._shared = shared
     for name in present:
         setattr(instance, name, SCORE_CLASSES[name].load(root, shared=shared))
 
 
-def check_artifacts_compatibility(
-    shared: SharedFitState, has_library_scores: bool
-) -> None:
+def check_artifacts_compatibility(shared: SharedFitState) -> None:
     """Reject artifacts fit against a different reference library or major.
 
-    Only artifacts with a library-reading score (``ref_match``) are checked.
+    Every reference score is calibrated on the library, so every reference
+    artifact is checked, whether or not it reads the library at run time.
     Artifacts fit on the canonical library must match this install's
     :data:`LIBRARY_ID`; those fit on a custom library must record its path.
     The package major version must also match.
@@ -233,11 +347,7 @@ def check_artifacts_compatibility(
     ----------
     shared : SharedFitState
         Loaded shared state of the reference modality.
-    has_library_scores : bool
-        Whether any loaded reference score reads the reference library.
     """
-    if not has_library_scores:
-        return
     import importlib.metadata as _md
 
     from packaging.version import InvalidVersion, Version
@@ -249,12 +359,20 @@ def check_artifacts_compatibility(
             f"this install ships {LIBRARY_ID!r}. Install a compatible "
             "eosquality release or refit against the current library."
         )
+    saved = shared.metadata.eosquality_version
     try:
         current = _md.version("eosquality")
-        saved_major = Version(shared.metadata.eosquality_version).major
-        current_major = Version(current).major
-    except (_md.PackageNotFoundError, InvalidVersion):
+    except _md.PackageNotFoundError:  # running from a source tree
         return
+    if saved == "unknown":  # fitted from a source tree
+        return
+    try:
+        saved_major = Version(saved).major
+        current_major = Version(current).major
+    except InvalidVersion as exc:
+        raise IncompatibleArtifactsError(
+            f"Artifacts record an unreadable eosquality version ({saved!r}). Refit."
+        ) from exc
     if saved_major != current_major:
         raise IncompatibleArtifactsError(
             f"Artifacts were fit with eosquality {shared.metadata.eosquality_version} "

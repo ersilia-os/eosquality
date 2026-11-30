@@ -39,7 +39,7 @@ eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/ --exclude re
 
   Warnings appear in between. With `-v`, DEBUG messages and full tracebacks are shown too. Progress bars appear only on an interactive terminal.
 - **Log files.** Every record, DEBUG included, goes to a log file with `module:function:line` context:
-  - `fit`: `<artifacts>/eosquality.log`. If a fit fails, its log is kept in a temporary file whose path is printed.
+  - `fit`: `<artifacts>.log`, next to the artifacts folder and not inside it (the log names local paths, and the folder is meant to be shared). If a fit fails, its log is kept in a temporary file whose path is printed.
   - `run`: `<output stem>.log` next to the scores CSV, e.g. `quality_eos4e40_v1.log`.
 
   When a command fails, the error and its traceback are recorded in its log.

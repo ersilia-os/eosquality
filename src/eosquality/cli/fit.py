@@ -30,8 +30,6 @@ from eosquality.utils.logging import logger
 if TYPE_CHECKING:  # heavy imports happen inside the command, not at CLI start-up
     import pandas as pd
 
-LOG_FILE = "eosquality.log"
-
 
 def parse_exclude(values: tuple[str, ...]) -> list[str]:
     """Score names from repeated and/or comma-separated ``--exclude`` values.
@@ -189,7 +187,8 @@ def _fit(*, reference, training_sets, artifacts, exclude, verbose) -> None:
     )
     from eosquality.quality import ErsiliaQuality
 
-    with staged_log(folder / LOG_FILE) as log_path:
+    # Next to the artifacts, not inside: the log names this machine's paths.
+    with staged_log(folder.parent / f"{folder.name}.log") as log_path:
         logger.info(f"fit | eosquality {eos_id} {version} → {folder}")
         eq = ErsiliaQuality(verbose=verbose).fit(
             _read_reference(reference),

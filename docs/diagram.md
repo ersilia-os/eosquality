@@ -53,25 +53,26 @@ One subfolder per modality; either or both may be present.
 
 ```
 <artifacts>/
-  manifest.json                           # informational: eos_id, version, modalities, scores
+  manifest.json                           # model, scores, fit time, package versions, and every file's size and SHA-256
   reference_mode/                         # iff fitted with -r/--reference
     shared/
       schema.json  scaler.json
       metadata.json                       # n_samples, library_id, library_path, format_version, …
       selected_columns.json
-    typicality/   state.json  count_luts.npy  density_hist.npy  reference_self_aggregates.npy  metadata.json
-    extremity/    state.json  column_tables.npz  reference_self_aggregates.npy  metadata.json
-    match/        state.json  metadata.json        # counts only; the keys live in the library folder
+    typicality/   state.json  count_luts.npy  density_hist.npy  reference_self_aggregates.npy
+    extremity/    state.json  column_tables.npz  reference_self_aggregates.npy
+    match/        state.json                       # counts only; the keys live in the library folder
   training_mode/                          # iff fitted with -t/--training-sets
     training_sets/
       metadata.json                       # training_format_version, eos_id, version, columns
-      columns.json  arrays.npz            # per column: n, ids
-      indices/c000/ …                     # one VectorIndex per distinct training set
-    training_distance/  state.json  loo_mean_distances.npz  metadata.json  # trn_tanimoto
+      columns.json  ids.json              # per column: its index folder; the ids of its molecules
+      indices/c000/ …                     # one per distinct training set: vector_index.h5, smiles.csv,
+                                          # all_smiles.txt, metadata.json
+    training_distance/  state.json  loo_mean_distances.npz  # trn_tanimoto: one table per distinct training set
     training_physchem/  state.json  c000/ …  # trn_physchem: one domain per distinct training set
-    training_match/  connectivity_keys.npz  metadata.json  # trn_match, trn_scaffold
+    training_match/  connectivity_keys.npz   # trn_match, trn_scaffold
 ```
 
-Each component's `metadata.json` records only `component`, `fit_timestamp`, and `fit_duration_seconds`.
+The folder holds only what `run` reads. `load` checks every file against the sizes and checksums in `manifest.json` and refuses a folder that is incomplete or altered (`ArtifactIntegrityError`). The fit time is recorded once, in the manifest; no other file depends on when or where the fit ran, so fitting the same inputs twice gives the same files. Text files are UTF-8, and the `.npz` archives are compressed. The file names are defined in one module, `src/eosquality/_layout.py`.
 
 A standalone score class (e.g. `Typicality().fit(...).save(folder)`) writes its own subfolder plus the `shared/` folder it needs directly into `folder`. That is the same structure as one `reference_mode/`.

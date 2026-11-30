@@ -47,7 +47,7 @@ Each modality is fitted only when its data is given (`fit -r`, `fit -t`, or both
 
 ### Per-score components — `scores/`
 
-Each score subclasses `ScoreComponent` (`scores/_base.py`), which handles fit bookkeeping, `metadata.json` and save/load:
+Each score subclasses `ScoreComponent` (`scores/_base.py`), which handles fit bookkeeping (kept in memory only) and save/load:
 - `save(root)` writes `shared/` (if `USES_SHARED`), then the component's own subfolder.
 - `save_component(root)` writes only the component's own subfolder.
 - `load(root, shared=None, training=None)` reads `shared/` / `training_sets/` from disk unless they are passed in.
@@ -77,7 +77,7 @@ Scores are described in `docs/concepts.md`; what to know about the code:
 
 - **`shared/`** — `SharedFitState` and its `fit_shared` / `save_shared` / `load_shared` functions.
   - **Contents.** schema, eosframes scaler params, metadata and selected_columns. `ref_repr` (the scaled, feature-selected reference matrix) and `reference_ids` (its row labels) exist at fit time only and are not saved.
-  - **`metadata.py`.** Defines `FitMetadata`, which carries `library_id`, `library_path` (custom libraries only) and `format_version` (`ARTIFACT_FORMAT_VERSION`, currently 12). `load_shared` rejects other format versions with `ArtifactVersionError`.
+  - **`metadata.py`.** Defines `FitMetadata`, which carries `library_id`, `library_path` (custom libraries only) and `format_version` (`ARTIFACT_FORMAT_VERSION`, currently 13). `load_shared` rejects other format versions with `ArtifactVersionError`.
 
 ### Orchestrator + flat infrastructure modules
 
@@ -85,9 +85,9 @@ Scores are described in `docs/concepts.md`; what to know about the code:
   - **`ErsiliaQuality(verbose=False)`**; there is no other configuration.
   - **`fit(reference=None, training_sets=None, *, eos_id, version="v1", exclude=(), max_features=10, library=None)`.** For the reference: checks unique keys, loads the library (`ReferenceLibrary`: the canonical one unless `library`) and checks that its SMILES match the reference (no separate size minimum), with training sets drops the outputs without a usable training set, then fits shared once, then each component of `SCORE_ORDER` not in `exclude`. Excluding every reference score is a `ValueError`. `library` is for programmatic use and tests; the CLI has no such flag.
   - **`run`.** Validates and scales the query once and returns `RunResult(scores, metadata)`. Score columns come in `ref_<score>_pct, ref_<score>_raw` pairs, plus the `ref_match` / `ref_scaffold` flags; metadata keys are prefixed with the score name (`ref_match_n_molecules`); typicality and extremity emit `anchor` (their mean over the reference, ~0.5), and `n_reference` is written once, at the top level. `tests/test_roundtrip.py::test_metadata_keys_are_stable` pins this contract.
-  - **`save` / `load`** live in `_artifacts.py`. `save` writes `reference_mode/` (`shared/` once, then `save_component` for each score) and `training_mode/` (`training_sets/` plus training components), each only if fitted, plus `manifest.json`. `load` reads whichever subfolders exist and rejects the old flat layout. The fit and run of the reference modality live in `_reference_modality.py`, and those of the training modality in `_training_modality.py`; score names, orders and constants (`DEFAULT_MAX_FEATURES`, `SCORE_NAMES`, `split_exclude`) are in `_registry.py` (constants only, so the CLI can read them cheaply), and the name → class map `SCORE_CLASSES` is in `_artifacts.py`.
+  - **`save` / `load`** live in `_artifacts.py`. `save` writes `reference_mode/` (`shared/` once, then `save_component` for each score) and `training_mode/` (`training_sets/` plus training components), each only if fitted, plus `manifest.json`. `load` verifies the manifest, then reads the modalities and scores it lists, and rejects the old flat layout. The fit and run of the reference modality live in `_reference_modality.py`, and those of the training modality in `_training_modality.py`; score names, orders and constants (`DEFAULT_MAX_FEATURES`, `SCORE_NAMES`, `split_exclude`) are in `_registry.py` (constants only, so the CLI can read them cheaply), and the name → class maps `SCORE_CLASSES` and `TRAINING_CLASSES` are in `_artifacts.py`.
 - **`vectorindex.py`** — `VectorIndex`, the Morgan/FPSim2 kNN index. Used by the training scores (one per training column), not by the reference modality.
-  - **API.** `build`, `load` (memory-mapped kNN distances), `query`, `self_knn_distances`, and the properties `index_dir` and `smiles`. `load` refuses an RDKit different from the one that built the index.
+  - **API.** `build`, `load` (the self-kNN distances are fit-only: `save_training_state` does not copy `knn_distances.npy` into artifacts, and a loaded index has none), `query`, `self_knn_distances`, and the properties `index_dir` and `smiles`. `load` refuses an RDKit different from the one that built the index.
   - **Build.** Always fresh (a temporary folder per fit); the SMILES must be unique.
   - **Single-threaded queries.** FPSim2 queries run with `n_workers=1` on purpose, because the order of tied neighbours is unstable with more threads.
 - **`preprocess.py`** — `PreprocessPipeline`, a thin wrapper around `eosframes.fit` / `transform`.
@@ -98,7 +98,7 @@ Scores are described in `docs/concepts.md`; what to know about the code:
   - `reference.py`: `ReferenceLibrary` (the folder's SMILES, metadata, `validate_smiles` and `match_keys`).
   - `physchem.py` holds the RDKit descriptor functions and the shipped physchem scaler (`trn_physchem`).
   - `physchem_cache.py`: the library's raw descriptors as a cache (`write_cache` at `build`; `describe(smiles)` reads the cached rows and computes the rest, so values are identical either way). `describe` is what the training scores call; it finds the canonical library with `default_cache()`, which never raises or downloads, and ignores a cache from another RDKit or descriptor set.
-- **`cli/`** — the dispatcher is `cli/__init__.py:main(argv=None)`. Subcommands: `setup`, `fit`, `run` and (maintainers) `build`. `_common.run_command(fn, verbose=, command=)` turns the curated console on in the command's colour and prints failures as `✖ error:` lines. Each command opens with a `summary_panel` header and ends with a summary panel. `fit` stages its log into `<artifacts>/eosquality.log` (`staged_log`); `run` writes `<output>.log`.
+- **`cli/`** — the dispatcher is `cli/__init__.py:main(argv=None)`. Subcommands: `setup`, `fit`, `run` and (maintainers) `build`. `_common.run_command(fn, verbose=, command=)` turns the curated console on in the command's colour and prints failures as `✖ error:` lines. Each command opens with a `summary_panel` header and ends with a summary panel. `fit` stages its log into `<artifacts>.log`, next to the artifacts folder and never inside it (`staged_log`); `run` writes `<output>.log`.
   - `fit -r CSV -t DIR -a DIR --exclude SCORES -j N -v`. `-a` must be a new folder.
   - `run -i CSV -a DIR -o CSV --details -j N -v`; with `--details`, the training details go to `<output stem>.training_details.csv` and the per-column typicality and extremity (when fitted) to `<output stem>.reference_details.csv`; without it only the scores CSV (and the log) is written.
   - **Names carry the model.** There are no `--eos-id` / `--version` flags: the `-r` / `-t` / `-a` names (fit) and `-a` / `-o` names (run; the query `-i` can have any name) must each parse as `[prefix_]<eos_id>_<vN>` (eosframes' rule, `utils/identifiers._STEM_RE`) and agree (`model_from_names`); `run` also checks them against the artifacts' model.
@@ -108,18 +108,20 @@ Scores are described in `docs/concepts.md`; what to know about the code:
     - `logging.py`: the diagnostic layer, a loguru logger bound with `extra["eosquality"]` on a `RichHandler`. It prints WARNING by default and DEBUG with `set_verbosity(True)`, which also enables the console. `log_file(path)` adds a DEBUG file sink for one command (`module:function:line`, `diagnose=False`, no rotation or retention) and records any exception escaping the block, with its traceback. The `eosframes` stdlib logger is routed into it (`ROUTED_LOGGERS`).
   - `parallel.py`: `map_rows` and `workers(n)`. In-process by default: a pool is started only when the caller passes `n_jobs` or runs inside `workers(n)` (the CLI does, `-j/--jobs`, default every core) and the input reaches `min_items` (200 for the physchem descriptors). Workers are always spawned (`fork` from a parent that already runs threads can deadlock a child) and inherit one BLAS thread each, because multi-threaded BLAS in every worker made the pool slower than one process. Library code must never start one by default — with the "spawn" start method a pool started from a user's unguarded script re-executes that script in every worker (`tests/test_robustness.py::test_library_code_never_starts_a_process_pool`).
   - `identifiers.py`: EOS id / version parsing; `model_from_name` / `model_from_names` for the CLI naming rule.
-- **`exceptions.py`** — `SchemaError`, `NotFittedError`, `IncompatibleArtifactsError`, and its subclass `ArtifactVersionError`.
+- **`exceptions.py`** — `SchemaError`, `NotFittedError`, `IncompatibleArtifactsError`, and its subclasses `ArtifactVersionError` and `ArtifactIntegrityError` (the files do not match the manifest).
 
 ### Save layout
 
-See `docs/diagram.md`: `<artifacts>/manifest.json`, `reference_mode/`, `training_mode/`. Each component's `metadata.json` carries only `component`, `fit_timestamp` and `fit_duration_seconds`. Dataset information lives once, in `reference_mode/shared/metadata.json`. `manifest.json` is informational, and the loader does not read it.
+See `docs/diagram.md`: `<artifacts>/manifest.json`, `reference_mode/`, `training_mode/`. Dataset information lives once, in `reference_mode/shared/metadata.json`. `manifest.json` holds the model, the fitted scores, the fit time, the package versions and the size and SHA-256 of every file; `load` verifies the files against it first (`_artifacts.verify_manifest`, `ArtifactIntegrityError`) and loads the scores it lists. The folder holds only what `run` reads: no log, no timestamps outside the manifest, no fit-only arrays, so the same fit gives the same files (`tests/test_artifacts.py`).
+
+Every file name is a constant in `_layout.py`, and every artifact file is written through `_files.py` (`write_json`, `write_lines`, `save_arrays`: UTF-8, `\n`, compressed `.npz` without timestamps). Do not write artifact files with bare `open`, `np.savez` or name literals.
 
 ### When adding new functionality
 
 1. Decide whether it's a **score component**, **shared upstream state**, or **infrastructure**.
 2. For a new score, subclass `ScoreComponent` under `scores/<name>.py`, modelled on `Typicality` (shared state only) or `ReferenceMatch` (reads the library). Then add it to `SCORE_ORDER` and `SCORE_NAMES` (its `ref_` / `trn_` public name) in `_registry.py`, to `SCORE_CLASSES` in `_artifacts.py`, to the fitters in `_reference_modality._fitters` and to the run dispatch in `_reference_modality._run_component`.
 3. For new shared upstream state, extend `SharedFitState` (always on, cheap).
-4. Any change to what saved files mean (formula, layout, calibration) must bump `ARTIFACT_FORMAT_VERSION` in `shared/metadata.py`.
+4. Any change to what saved files mean (formula, layout, calibration) must bump `ARTIFACT_FORMAT_VERSION` in `shared/metadata.py` (or `TRAINING_FORMAT_VERSION` in `training/state.py`). The store of pre-fitted models must then be refitted, so batch such changes.
 5. Add tests under `tests/`; the `library`, `reference` and `query` fixtures in `conftest.py` build a tiny custom library.
 
 ## Code Conventions

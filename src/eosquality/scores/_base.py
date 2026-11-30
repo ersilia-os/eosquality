@@ -1,10 +1,11 @@
 """Common scaffolding for the per-score components.
 
-Every score class persists the same two things around its own state: the
-shared fit state under ``<root>/shared/`` (reference scores that use it) and
-a ``metadata.json`` with fit bookkeeping in its own subfolder.
+Every score class persists its own state in a subfolder, next to the shared
+fit state under ``<root>/shared/`` (reference scores that use it).
 :class:`ScoreComponent` owns that boilerplate so each score only implements
-its own ``_save_own`` / ``_load_own`` pair.
+its own ``_save_own`` / ``_load_own`` pair. The time and duration of a fit
+are kept in memory only: nothing in a score's folder depends on when or
+where it was fitted.
 
 Standalone use (``Typicality().fit(...).save(root)`` then
 ``Typicality.load(root)``) writes and reads ``shared/`` itself. The
@@ -16,17 +17,15 @@ deserialised only once per artifact.
 
 from __future__ import annotations
 
-import json
 import pathlib
 import time
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
+from eosquality import _files
 from eosquality.shared.load import load_shared
 from eosquality.shared.save import save_shared
 from eosquality.shared.state import SharedFitState
-
-METADATA_FILE = "metadata.json"
 
 
 class ScoreComponent:
@@ -103,13 +102,6 @@ class ScoreComponent:
         folder = pathlib.Path(root) / self.NAME
         folder.mkdir(parents=True, exist_ok=True)
         self._save_own(folder)
-        meta = {
-            "component": self.NAME,
-            "fit_timestamp": self._fit_timestamp,
-            "fit_duration_seconds": float(self._fit_duration_seconds or 0.0),
-        }
-        with open(folder / METADATA_FILE, "w") as f:
-            json.dump(meta, f, indent=2)
         return pathlib.Path(root)
 
     @classmethod
@@ -155,14 +147,6 @@ class ScoreComponent:
         instance._shared = shared
         instance._training = training if cls.USES_TRAINING else None
         instance._load_own(folder)
-        meta_path = folder / METADATA_FILE
-        if meta_path.is_file():
-            with open(meta_path) as f:
-                meta = json.load(f)
-            instance._fit_duration_seconds = float(
-                meta.get("fit_duration_seconds", 0.0)
-            )
-            instance._fit_timestamp = meta.get("fit_timestamp")
         instance._check_fitted()
         return instance
 
@@ -243,5 +227,4 @@ def read_json(path: pathlib.Path, component: str) -> dict[str, Any]:
     dict
         The parsed JSON.
     """
-    with open(require_file(path, component)) as f:
-        return json.load(f)
+    return _files.read_json(require_file(path, component))
