@@ -67,7 +67,7 @@ output/
 
 ## Pre-fitted store
 
-`output/<library>/<eos_id>_<vN>_domain.zip` is the pre-fitted quantifier of one Ersilia Model Hub model: one folder per reference library and one file per model version, as in the [eosframes](https://github.com/ersilia-os/eosframes) store of transformers (`<eos_id>_<vN>_transformer.json`). The file is exactly what `fit` writes and `run` reads: there is no separate packaging step. It has the reference scores, and the training scores when the model has training sets in `data/training/`.
+`output/<library>/<eos_id>_<vN>_domain.zip` is the pre-fitted quantifier of one Ersilia Model Hub model: one folder per reference library and one file per model version, as in the [eosframes](https://github.com/ersilia-os/eosframes) store of transformers (`<eos_id>_<vN>_transformer.json`). The file is exactly what `fit` writes and `run` reads: there is no separate packaging step. Every file has both the reference and the training scores: the store holds only models whose training sets are known.
 
 **Use.** Download one file and pass it to `run`:
 
@@ -78,7 +78,7 @@ eosquality run -i query.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 
 Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the file against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
 
-**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) straight into the store file. It uses the library wherever `eosquality` finds it (after `eosquality setup`, or in `./data/indices/`), needs the local Isaura engine running (`isaura engine --start`), and keeps only the zip (the fit log is deleted). Publish the result with:
+**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them together with the training sets in `data/training/training_<eos_id>_<vN>/` (one `<output column>.csv` each) straight into the store file. It refuses to run without that folder. It uses the library wherever `eosquality` finds it (after `eosquality setup`, or in `./data/indices/`), needs the local Isaura engine running (`isaura engine --start`), and keeps only the zip (the fit log is deleted). Publish the result with:
 
 ```bash
 eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_domain.zip
