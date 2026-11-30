@@ -2,7 +2,7 @@
 
 Every script reads the per-(query set, model) score CSVs written by
 ``scripts/run_all_scores.sh`` (``scores_<set>_1000_<eos>_v1.csv``) from a
-scores folder (default ``output/``) and writes a PNG to ``docs/figures/``.
+scores folder (default ``data/examples/scores/``) and writes a PNG to ``docs/figures/``.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import re
 import pandas as pd
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-DEFAULT_SCORES_DIR = REPO / "output"
+DEFAULT_SCORES_DIR = REPO / "data" / "examples" / "scores"
 DEFAULT_OUT_DIR = REPO / "docs" / "figures"
 
 QUERY_SETS = ["molecules", "drugs", "np_large", "synthetic", "inert"]
