@@ -6,7 +6,7 @@
 # (and the reference scores then cover only its selected training columns).
 #
 # Produces, in data/examples/ (or $OUT_DIR):
-#   artifacts/artifacts_<eos>_v1/                        per-model fit artifacts
+#   artifacts/<eos>_v1_domain.zip                        per-model fit artifacts (one file)
 #   scores/scores_<dataset>_<eos>_v1.csv                 per-(model, dataset) scores
 #   scores/scores_<dataset>_<eos>_v1.training_details.csv   (with training sets)
 #   scores/scores_<dataset>_<eos>_v1.reference_details.csv  (per-column typicality, extremity)
@@ -42,9 +42,9 @@ for FIT_INPUT in "${FIT_FILES[@]}"; do
     STRIPPED="${BASENAME#emh_paper_}"     # eos4e40_v1.csv
     EOS="${STRIPPED%_v1.csv}"             # eos4e40
 
-    ARTIFACTS="$OUT_DIR/artifacts/artifacts_${EOS}_v1"
+    ARTIFACTS="$OUT_DIR/artifacts/${EOS}_v1_domain.zip"
     TRAINING="$EXAMPLES/training/training_${EOS}_v1"
-    rm -rf "$ARTIFACTS"
+    rm -f "$ARTIFACTS"
     if [ -d "$TRAINING" ]; then
         echo "==> [$EOS] eosquality fit (reference + training sets) → $ARTIFACTS"
         eosquality fit -r "$FIT_INPUT" -t "$TRAINING" -a "$ARTIFACTS"

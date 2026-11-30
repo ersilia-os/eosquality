@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import resign
+from conftest import edit_package, package_members
 
 from eosquality import ErsiliaQuality
 from eosquality.exceptions import SchemaError
@@ -176,8 +176,9 @@ def test_training_only(training_dir, query, tmp_path):
     res = eq.run(smiles_only)
     assert list(res.scores.columns) == DEFAULT_COLUMNS
     eq.save(tmp_path / "art")
-    assert not (tmp_path / "art/reference_mode").exists()
-    assert (tmp_path / "art/training_mode/training_sets").is_dir()
+    members = package_members(tmp_path / "art")
+    assert not [m for m in members if m.startswith("reference_mode/")]
+    assert "training_mode/training_sets/metadata.json" in members
     pd.testing.assert_frame_equal(
         ErsiliaQuality.load(tmp_path / "art").run(smiles_only).scores, res.scores
     )
@@ -377,9 +378,16 @@ def test_columns_with_the_same_molecules_share_one_index(tmp_path, smiles, query
     np.testing.assert_array_equal(raw[:, 0], raw[:, 1])  # the same set, the same value
 
     eq.save(tmp_path / "art")
-    saved = tmp_path / "art/training_mode/training_sets/indices"
-    assert sorted(p.name for p in saved.iterdir()) == ["c000", "c001"]
-    assert len(list((tmp_path / "art/training_mode/training_physchem").glob("c*"))) == 2
+    members = package_members(tmp_path / "art")
+    indices = "training_mode/training_sets/indices/"
+    assert sorted(
+        {m[len(indices) :].split("/")[0] for m in members if indices in m}
+    ) == [
+        "c000",
+        "c001",
+    ]
+    physchem = "training_mode/training_physchem/c"
+    assert len([m for m in members if m.startswith(physchem)]) == 2
     loaded = ErsiliaQuality.load(tmp_path / "art")
     assert loaded._training.indices["a"] is loaded._training.indices["b"]
     pd.testing.assert_frame_equal(eq.run(q).scores, loaded.run(q).scores)
@@ -392,11 +400,14 @@ def test_training_artifacts_of_another_format_are_rejected(training_dir, tmp_pat
 
     eq = ErsiliaQuality().fit(training_sets=training_dir, eos_id="eos0aaa")
     eq.save(tmp_path / "art")
-    meta_path = tmp_path / "art/training_mode/training_sets/metadata.json"
-    meta = json.loads(meta_path.read_text())
-    meta["training_format_version"] = 1
-    meta_path.write_text(json.dumps(meta))
-    resign(tmp_path / "art")
+
+    def old_format(folder):
+        meta_path = folder / "training_mode/training_sets/metadata.json"
+        meta = json.loads(meta_path.read_text())
+        meta["training_format_version"] = 1
+        meta_path.write_text(json.dumps(meta))
+
+    edit_package(tmp_path / "art", old_format)
     with pytest.raises(ArtifactVersionError, match="training format 1"):
         ErsiliaQuality.load(tmp_path / "art")
 

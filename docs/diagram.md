@@ -49,11 +49,12 @@ flowchart LR
 
 ## Save layout
 
-One subfolder per modality; either or both may be present.
+A fitted model is one file, `<eos_id>_<vN>_domain.zip`: a plain zip with the manifest and one folder per modality (either or both).
 
 ```
-<artifacts>/
-  manifest.json                           # model, scores, fit time, package versions, and every file's size and SHA-256
+<eos_id>_<vN>_domain.zip
+  manifest.json                           # model, scores, column limit, fit time, package versions,
+                                          # and every file's size and SHA-256
   reference_mode/                         # iff fitted with -r/--reference
     shared/
       schema.json  scaler.json
@@ -65,14 +66,14 @@ One subfolder per modality; either or both may be present.
   training_mode/                          # iff fitted with -t/--training-sets
     training_sets/
       metadata.json                       # training_format_version, eos_id, version, columns
-      columns.json  ids.json              # per column: its index folder; the ids of its molecules
-      indices/c000/ …                     # one per distinct training set: vector_index.h5, smiles.csv,
-                                          # all_smiles.txt, metadata.json
+      columns.json  ids.json              # per column: its training set; the ids of its molecules
+      molecules.json                      # per distinct training set: every molecule
+      indices/c000/ …                     # one per distinct training set: vector_index.h5, index.json
     training_distance/  state.json  loo_mean_distances.npz  # trn_tanimoto: one table per distinct training set
-    training_physchem/  state.json  c000/ …  # trn_physchem: one domain per distinct training set
+    training_physchem/  state.json  c000.npz …  # trn_physchem: one domain per distinct training set
     training_match/  connectivity_keys.npz   # trn_match, trn_scaffold
 ```
 
-The folder holds only what `run` reads. `load` checks every file against the sizes and checksums in `manifest.json` and refuses a folder that is incomplete or altered (`ArtifactIntegrityError`). The fit time is recorded once, in the manifest; no other file depends on when or where the fit ran, so fitting the same inputs twice gives the same files. Text files are UTF-8, and the `.npz` archives are compressed. The file names are defined in one module, `src/eosquality/_layout.py`.
+`fit` writes the file and `run` reads it as it is; there is nothing to unpack. `load` extracts it into a temporary folder, checks every file against the sizes and checksums in `manifest.json`, and refuses a package that is incomplete or altered (`ArtifactIntegrityError`). The package holds only what `run` reads. The fit time is recorded once, in the manifest; no other file depends on when or where the fit ran, so fitting the same inputs twice gives the same files. Text files are UTF-8, and the `.npz` archives are compressed. Each score owns one folder, which is what lets a score be added or changed alone. The file names are defined in one module, `src/eosquality/_layout.py`.
 
-A standalone score class (e.g. `Typicality().fit(...).save(folder)`) writes its own subfolder plus the `shared/` folder it needs directly into `folder`. That is the same structure as one `reference_mode/`.
+A standalone score class (e.g. `Typicality().fit(...).save(folder)`) writes its own subfolder plus the `shared/` folder it needs directly into `folder`, unpacked. That is the same structure as one `reference_mode/`.

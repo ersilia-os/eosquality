@@ -4,14 +4,14 @@ There are two steps, plus a one-time setup:
 
 ```bash
 eosquality setup                                                    # once per install
-eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/ # once per model
-eosquality run -i query_eos4e40_v1.csv -a artifacts_eos4e40_v1/ -o quality_eos4e40_v1.csv
+eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip # once per model
+eosquality run -i query_eos4e40_v1.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 ```
 
-**Names carry the model.** There is no `--eos-id` or `--version` flag. The model id and version are read from the names of the files and folders, which must follow the eosframes rule `[prefix_]<eos_id>_<version>`, e.g. `reference_eos4e40_v1.csv`, `training_eos4e40_v1/`, `artifacts_eos4e40_v1/`. The prefix is free; `<eos_id>` is `eos` + a digit + three characters, `<version>` is `v` + a number. Within a command every such name must give the same model, and `run` also checks it against the model the artifacts were fitted for. The query of `run` (`-i`) is exempt: it can have any name. Anything else stops with an error, for example:
+**Names carry the model.** There is no `--eos-id` or `--version` flag. The model id and version are read from the names of the files and folders, which must follow the eosframes rule `[prefix_]<eos_id>_<version>`, e.g. `reference_eos4e40_v1.csv`, `training_eos4e40_v1/`, `quality_eos4e40_v1.csv`. The artifacts are one file with the ending `_domain.zip` after that name: `eos4e40_v1_domain.zip`. The prefix is free; `<eos_id>` is `eos` + a digit + three characters, `<version>` is `v` + a number. Within a command every such name must give the same model, and `run` also checks it against the model the artifacts were fitted for. The query of `run` (`-i`) is exempt: it can have any name. Anything else stops with an error, for example:
 
 ```
-✖ error: the names disagree on the model: --reference reference_eos4e40_v1.csv is eos4e40 v1, --artifacts artifacts_eos7m30_v1 is eos7m30 v1.
+✖ error: the names disagree on the model: --reference reference_eos4e40_v1.csv is eos4e40 v1, --artifacts eos7m30_v1_domain.zip is eos7m30 v1.
 ```
 
 **Two modalities.** `fit` fits each modality whose data you give it, and every score of it unless excluded. Score names are prefixed by modality: `ref_` for the reference modality, `trn_` for the training modality. `run` always computes every score in the artifacts.
@@ -23,9 +23,9 @@ eosquality run -i query_eos4e40_v1.csv -a artifacts_eos4e40_v1/ -o quality_eos4e
 | both | both, on the same columns (below) |
 
 ```bash
-eosquality fit -r reference_eos4e40_v1.csv -t training_eos4e40_v1/ -a artifacts_eos4e40_v1/  # both
-eosquality fit -t training_eos4e40_v1/ -a artifacts_eos4e40_v1/                              # training only
-eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/ --exclude ref_match      # skip a score
+eosquality fit -r reference_eos4e40_v1.csv -t training_eos4e40_v1/ -a eos4e40_v1_domain.zip  # both
+eosquality fit -t training_eos4e40_v1/ -a eos4e40_v1_domain.zip                              # training only
+eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip --exclude ref_match      # skip a score
 ```
 
 **Depth of the training modality.** What each training file contains decides which training scores its column gets, with no flags involved. SMILES give four things: `trn_tanimoto` (distance to the 5 nearest training molecules over Morgan fingerprints, raw and as a percentile of the training set's own leave-one-out distances), `trn_physchem` (the same in standardised physicochemical descriptor space), `trn_match` (1 if the same structure, by InChIKey connectivity layer, is in a training set) and `trn_scaffold` (the same for the Murcko scaffold; empty for acyclic molecules), plus the nearest training neighbours in the details file (`run --details`).
@@ -39,7 +39,7 @@ eosquality fit -r reference_eos4e40_v1.csv -a artifacts_eos4e40_v1/ --exclude re
 
   Warnings appear in between. With `-v`, DEBUG messages and full tracebacks are shown too. Progress bars appear only on an interactive terminal.
 - **Log files.** Every record, DEBUG included, goes to a log file with `module:function:line` context:
-  - `fit`: `<artifacts>.log`, next to the artifacts folder and not inside it (the log names local paths, and the folder is meant to be shared). If a fit fails, its log is kept in a temporary file whose path is printed.
+  - `fit`: next to the artifacts file, with its name and `.log` (`eos4e40_v1_domain.log`). It is not inside the file: the log names local paths, and the file is meant to be shared. If a fit fails, its log is kept in a temporary file whose path is printed.
   - `run`: `<output stem>.log` next to the scores CSV, e.g. `quality_eos4e40_v1.log`.
 
   When a command fails, the error and its traceback are recorded in its log.
@@ -77,9 +77,9 @@ When `-r` is also given, every file must name one of its output columns. Columns
 
 Training SMILES are standardised: largest fragment, then canonical isomeric SMILES. Unparsable SMILES are dropped, duplicate molecules are merged, and molecules with the same Morgan fingerprint count once in the distance scores. Columns with fewer than 20 molecules are skipped. The fit prints a table of the loaded columns (molecules, rows dropped as unparsable) and warns once with the total.
 
-**Both inputs.** With both `-r` and `-t`, the reference modality uses only the output columns that have a usable training set (at least 20 valid molecules); the other columns are left out of every score. Feature selection then keeps at most 10 of the remaining columns, and both modalities use those same columns: the training scores are fitted on the selected columns only. So `trn_in_training` means "a training molecule of one of the selected columns". Training sets cannot be added to existing artifacts later: fit both together.
+**Both inputs.** With both `-r` and `-t`, the reference modality uses only the output columns that have a usable training set (at least 20 valid molecules); the other columns are left out of every score. Feature selection then keeps at most `--max-features` (default 100) of the remaining columns, and both modalities use those same columns: the training scores are fitted on the selected columns only. So `trn_in_training` means "a training molecule of one of the selected columns". Training sets cannot be added to existing artifacts later: fit both together.
 
-**Artifacts folder** (`-a`). Always a new folder; it gets `reference_mode/` and/or `training_mode/`. An existing folder is refused.
+**Artifacts file** (`-a`). One new file, `[prefix_]<eos_id>_<version>_domain.zip`: a plain zip holding everything `run` needs (see [diagram.md](diagram.md#save-layout)). An existing file is refused. Do not unpack or edit it: `run` reads it as it is and checks every file inside against the manifest.
 
 **Excluding scores** (`--exclude`). Takes score names, comma-separated or repeated: `--exclude ref_match`, `--exclude ref_match,trn_physchem`. An unknown name is an error. Naming a score of a modality you did not give is ignored. Excluding every score of a given input is an error (nothing to fit).
 
@@ -87,14 +87,15 @@ Training SMILES are standardised: largest fragment, then canonical isomeric SMIL
 |---|---|---|
 | `--reference`, `-r CSV` | — | reference modality: the model's predictions on the reference library |
 | `--training-sets`, `-t DIR` | — | training modality: per-column training sets |
-| `--artifacts`, `-a DIR` | required | new artifacts folder |
+| `--artifacts`, `-a ZIP` | required | new artifacts file, `<eos_id>_<vN>_domain.zip` |
+| `--max-features N` | 100 | most output columns to score, or `all`; see below |
 | `--jobs`, `-j N` | -1 | worker processes for the RDKit descriptors (every core up to 16 by default, 1 for none); only used for 200 or more molecules |
 | `--exclude SCORES` | none | scores not to fit, from `ref_typicality`, `ref_extremity`, `ref_match`, `trn_tanimoto`, `trn_physchem`, `trn_match` |
 | `--verbose`, `-v` | off | |
 
 At least one of `-r` and `-t` is required.
 
-**Fixed settings.** Feature selection keeps at most 10 output columns. With a reference, it clusters them on the correlation of their predictions; with `-t` alone, it clusters them on how many training molecules they share (columns from one screening panel group together) and keeps the largest set of each cluster. The Python API exposes `max_features` (see [api.md](api.md#fit)).
+**Column limit** (`--max-features`). A model with at most 100 output columns is scored on all of them. Beyond that, feature selection keeps 100: with a reference, it clusters the columns on the correlation of their predictions and keeps one per cluster; with `-t` alone, it clusters them on how many training molecules they share (columns from one screening panel group together) and keeps the largest set of each cluster. `--max-features all` removes the limit, and a smaller number tightens it. The value is recorded in the artifacts (`max_features` in the manifest). Each column adds its tables to the file, about 1 MB zipped per column for the reference modality.
 
 ### The reference library
 
@@ -109,7 +110,7 @@ At least one of `-r` and `-t` is required.
 
 Scores a query CSV against saved artifacts. Every score that was fit is computed; choose which scores to compute at fit time.
 
-The artifacts folder and the output must be named for the same model, which must be the one the artifacts were fitted for. The query file can have any name.
+The artifacts file and the output must be named for the same model, which must be the one the artifacts were fitted for. The query file can have any name.
 
 The output CSV contains:
 - the query's `key` and `input` (or `smiles`) columns, if present;

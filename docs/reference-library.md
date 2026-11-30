@@ -22,17 +22,17 @@ The library's `vN` must equal the package's major version. Importing a release w
 Saved artifacts record the following in `reference_mode/shared/metadata.json`:
 - `library_id`
 - `eosquality_version`
-- `format_version` (the on-disk layout and score semantics; currently 13)
+- `format_version` (the on-disk layout and score semantics; currently 14)
 - `library_path` (for custom libraries)
 
-The training modality is versioned separately: `training_mode/training_sets/metadata.json` holds `training_format_version` (currently 15). Adding or changing the training modality therefore never invalidates reference artifacts.
+The training modality is versioned separately: `training_mode/training_sets/metadata.json` holds `training_format_version` (currently 16). Adding or changing the training modality therefore never invalidates reference artifacts.
 
-`manifest.json` records the fit time, the versions of Python, eosquality, RDKit, eosframes, FPSim2 and numpy, and the size and SHA-256 of every file.
+The artifacts of a model are one file, `<eos_id>_<vN>_domain.zip`. Its `manifest.json` records the fit time, the column limit (`max_features`), the versions of Python, eosquality, RDKit, eosframes, FPSim2 and numpy, and the size and SHA-256 of every file.
 
 `ErsiliaQuality.load` rejects artifacts in these cases:
-- a file is missing, or differs in size or checksum from the manifest, or the manifest itself is missing → `ArtifactIntegrityError`; download or copy the artifacts again;
+- the file is not a readable zip, a file inside is missing or differs in size or checksum from the manifest, or the manifest itself is missing → `ArtifactIntegrityError`; download or copy the artifacts again;
 - the RDKit differs from the one that built the training indices → `IncompatibleArtifactsError`; install that RDKit or refit;
-- the format version is different, the manifest lists no files, or the folder uses the old flat layout (no `reference_mode/` / `training_mode/`) → `ArtifactVersionError`; refit;
+- the format version is different, the manifest lists no files, or the artifacts are a folder (the form written before format 14) → `ArtifactVersionError`; refit;
 - the library is not this install's canonical library and no custom library path is recorded → `IncompatibleArtifactsError`;
 - the package major version is different → `IncompatibleArtifactsError`.
 
@@ -55,36 +55,35 @@ data/
     reference/emh_paper_<eos_id>_v1.csv           reference predictions
     training/training_<eos_id>_v1/<column>.csv    training sets
     query/<set>_1000_<eos_id>_v1.csv              query sets
-    artifacts/artifacts_<eos_id>_v1/              fitted artifacts
+    artifacts/<eos_id>_v1_domain.zip              fitted artifacts, one file per model
     scores/scores_<set>_1000_<eos_id>_v1.csv      scores, with their details files and logs
 output/
   ersilia_reference_library_v0/                   the store of pre-fitted models, and nothing else
-    <eos_id>_<vN>_quality.zip
+    <eos_id>_<vN>_domain.zip
 ```
 
 `data/` holds the library and everything about the examples, including their outputs. `output/` holds only the pre-fitted store.
 
 ## Pre-fitted store
 
-`output/<library>/<eos_id>_<vN>_quality.zip` is the pre-fitted quantifier of one Ersilia Model Hub model: one folder per reference library and one file per model version, as in the [eosframes](https://github.com/ersilia-os/eosframes) store of transformers (`<eos_id>_<vN>_transformer.json`). The zip holds one top-level folder, `<eos_id>_<vN>/`, which is the artifacts folder as `fit` writes it (see [diagram.md](diagram.md)). It has the reference scores, and the training scores when the model has training sets in `data/training/`.
+`output/<library>/<eos_id>_<vN>_domain.zip` is the pre-fitted quantifier of one Ersilia Model Hub model: one folder per reference library and one file per model version, as in the [eosframes](https://github.com/ersilia-os/eosframes) store of transformers (`<eos_id>_<vN>_transformer.json`). The file is exactly what `fit` writes and `run` reads: there is no separate packaging step. It has the reference scores, and the training scores when the model has training sets in `data/training/`.
 
-**Use.** Download one file, unzip it and pass the folder to `run`:
-
-```bash
-curl -O https://eosvc-public.s3.eu-central-1.amazonaws.com/eosquality/output/ersilia_reference_library_v0/eos4e40_v1_quality.zip
-unzip eos4e40_v1_quality.zip
-eosquality run -i query.csv -a eos4e40_v1 -o quality_eos4e40_v1.csv
-```
-
-Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the unzipped folder against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
-
-**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) and writes the zip. It needs `data/libraries/` and `data/indices/` locally. Publish the result with:
+**Use.** Download one file and pass it to `run`:
 
 ```bash
-eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_quality.zip
+curl -O https://eosvc-public.s3.eu-central-1.amazonaws.com/eosquality/output/ersilia_reference_library_v0/eos4e40_v1_domain.zip
+eosquality run -i query.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 ```
 
-The script checks that no local library path is recorded and writes the zip with fixed file times, so the same fit gives the same zip. Refit and upload again after any change of `format_version`, of the library, or of the pinned RDKit or FPSim2.
+Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the file against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
+
+**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them (with `data/training/training_<eos_id>_<vN>/` when it exists) straight into the store file. It needs `data/libraries/` and `data/indices/` locally. Publish the result with:
+
+```bash
+eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_domain.zip
+```
+
+The script checks that no local library path is recorded. The same fit gives the same file, apart from the fit time in its manifest. Refit and upload again after any change of `format_version`, of the library, or of the pinned RDKit or FPSim2.
 
 **Trust.** The training index (`vector_index.h5`, written by FPSim2 through PyTables) contains pickled Python objects, which are executed when the file is read. Use pre-fits from the Ersilia bucket only. The manifest detects an incomplete or damaged download; it does not authenticate the source.
 

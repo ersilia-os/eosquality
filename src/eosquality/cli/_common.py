@@ -89,7 +89,7 @@ def run_command(fn, *, verbose: bool, command: str, jobs: int | None = None) -> 
 def staged_log(final_path: pathlib.Path):
     """Log to a temporary file, then append it to ``final_path`` on success.
 
-    For ``fit``, whose artifacts folder only exists once saved. On failure
+    For ``fit``, whose artifacts file only exists once saved. On failure
     the temporary log is kept and its path printed.
 
     Parameters

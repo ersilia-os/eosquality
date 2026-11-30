@@ -24,7 +24,7 @@ eq.fit(
     eos_id,              # required, e.g. "eos4e40"
     version="v1",
     exclude=(),          # score names not to fit, e.g. ["ref_match"]
-    max_features=10,     # cap on output columns, both modalities; None disables it
+    max_features=100,    # cap on output columns, both modalities; None disables it
     library=None,        # custom reference-library folder (programmatic use and tests)
 ) -> ErsiliaQuality
 ```
@@ -49,13 +49,13 @@ result = eq.run(query)  # -> RunResult
 ### `save` / `load`
 
 ```python
-eq.save("artifacts/")
-eq = ErsiliaQuality.load("artifacts/")
+eq.save("eos4e40_v1_domain.zip")
+eq = ErsiliaQuality.load("eos4e40_v1_domain.zip")
 ```
 
-`save` writes one subfolder per fitted modality, `reference_mode/` and `training_mode/`, plus `manifest.json` (see [diagram.md](diagram.md#save-layout)). It refuses a folder that already holds artifacts (`FileExistsError`), as the CLI does. `load` first checks every file against the sizes and checksums in `manifest.json`, then reconstructs whichever modalities the fit wrote. It raises the following errors:
-- `ArtifactVersionError`: the artifacts were written in an older on-disk format. Refit them.
-- `ArtifactIntegrityError`: a file is missing or differs from the size or checksum in `manifest.json`. Download or copy the artifacts again.
+`save` writes one file, a plain zip with `manifest.json` and one folder per fitted modality, `reference_mode/` and `training_mode/` (see [diagram.md](diagram.md#save-layout)). The CLI requires the name `<eos_id>_<vN>_domain.zip`; the Python API takes any path. It refuses a path that already exists (`FileExistsError`), as the CLI does. `load` unpacks the file into a temporary folder that is removed with the returned object, checks every file against the sizes and checksums in `manifest.json`, then reconstructs whichever modalities the fit wrote. It raises the following errors:
+- `ArtifactVersionError`: the artifacts were written in an older on-disk format, or are a folder as written before format 14. Refit them.
+- `ArtifactIntegrityError`: the file is not a readable zip, or a file inside is missing or differs from the size or checksum in `manifest.json`. Download or copy the artifacts again.
 - `IncompatibleArtifactsError`: the artifacts were fit against a different reference library or package major version.
 
 **Post-fit attributes.**

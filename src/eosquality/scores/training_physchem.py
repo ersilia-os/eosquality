@@ -177,15 +177,15 @@ class TrainingPhyschem(ScoreComponent):
 
     def _save_own(self, folder: pathlib.Path) -> None:
         assert self._domains is not None
-        saved: dict[int, str] = {}  # id of a domain → its folder
-        folders: dict[str, str] = {}
+        saved: dict[int, str] = {}  # id of a domain → its file
+        files: dict[str, str] = {}
         for name, domain in self._domains.items():
             if id(domain) not in saved:
-                saved[id(domain)] = set_key(len(saved))
+                saved[id(domain)] = f"{set_key(len(saved))}.npz"
                 domain.save(folder / saved[id(domain)])
-            folders[name] = saved[id(domain)]
+            files[name] = saved[id(domain)]
         write_json(
-            folder / STATE_FILE, {"columns": list(self._domains), "folders": folders}
+            folder / STATE_FILE, {"columns": list(self._domains), "files": files}
         )
 
     def _load_own(self, folder: pathlib.Path) -> None:
@@ -199,9 +199,9 @@ class TrainingPhyschem(ScoreComponent):
                 "in training_sets/metadata.json."
             )
         loaded: dict[str, PhyschemDomain] = {}
-        for sub in dict.fromkeys(state["folders"][name] for name in names):
-            loaded[sub] = PhyschemDomain.load(folder / sub)
-        self._domains = {name: loaded[state["folders"][name]] for name in names}
+        for file in dict.fromkeys(state["files"][name] for name in names):
+            loaded[file] = PhyschemDomain.load(folder / file)
+        self._domains = {name: loaded[state["files"][name]] for name in names}
 
     @property
     def is_fitted_(self) -> bool:

@@ -13,7 +13,7 @@ by ``exclude`` (``--exclude`` in the CLI).
 """
 
 # Feature-selection cap of the shared state (``fit_shared``).
-DEFAULT_MAX_FEATURES = 10
+DEFAULT_MAX_FEATURES = 100
 
 # Canonical component order: fit, run, save, output columns and metadata.
 SCORE_ORDER: tuple[str, ...] = (

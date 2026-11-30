@@ -91,11 +91,7 @@ def _cached_index_files(tmp_path_factory):
 
 
 def resign(folder) -> None:
-    """Rewrite the manifest's file list after a test edited a saved file.
-
-    For the tests of what the loader does with a readable but wrong file;
-    without this the checksum check refuses the edit first.
-    """
+    """Rewrite the manifest's file list of an unpacked artifacts folder."""
     import json
 
     from eosquality._artifacts import file_table
@@ -104,6 +100,46 @@ def resign(folder) -> None:
     manifest = json.loads(path.read_text())
     manifest["files"] = file_table(pathlib.Path(folder))
     path.write_text(json.dumps(manifest))
+
+
+def package_json(package, member: str) -> dict:
+    """A JSON file of an artifacts package."""
+    import json
+    import zipfile
+
+    with zipfile.ZipFile(package) as archive:
+        return json.loads(archive.read(member))
+
+
+def package_members(package) -> list[str]:
+    """Names of the files inside an artifacts package."""
+    import zipfile
+
+    with zipfile.ZipFile(package) as archive:
+        return archive.namelist()
+
+
+def edit_package(package, edit, *, sign: bool = True) -> None:
+    """Change the files of an artifacts package in place.
+
+    ``edit(folder)`` gets the unpacked folder. With ``sign`` the manifest's
+    file list is rewritten afterwards, for the tests of what the loader does
+    with a readable but wrong file; without it the checksum check refuses
+    the edit first.
+    """
+    import tempfile
+
+    from eosquality._files import pack_folder, unpack_zip
+
+    package = pathlib.Path(package)
+    with tempfile.TemporaryDirectory() as work:
+        folder = pathlib.Path(work)
+        unpack_zip(package, folder)
+        edit(folder)
+        if sign:
+            resign(folder)
+        package.unlink()
+        pack_folder(folder, package)
 
 
 @pytest.fixture(autouse=True)

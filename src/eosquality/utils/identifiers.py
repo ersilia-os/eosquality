@@ -7,6 +7,8 @@ Patterns follow the eosframes naming convention
 import os
 import re
 
+from eosquality._layout import PACKAGE_SUFFIX
+
 # eos<digit><3 alphanumeric> — exactly 7 characters
 EOS_ID_RE = re.compile(r"^eos\d[A-Za-z0-9]{3}$")
 
@@ -65,7 +67,8 @@ def model_from_name(path: str | os.PathLike) -> tuple[str, str]:
     The name (without extension) must end in ``<eos_id>_<version>``,
     optionally after a prefix: ``eos4e40_v1.csv``,
     ``reference_eos4e40_v1.csv``, ``training_eos4e40_v1/``,
-    ``artifacts_eos4e40_v1``.
+    ``quality_eos4e40_v1.csv``. An artifacts file, ``eos4e40_v1_domain.zip``,
+    is named with :func:`package_stem` first.
 
     Parameters
     ----------
@@ -96,6 +99,33 @@ def model_from_name(path: str | os.PathLike) -> tuple[str, str]:
         f"{name!r} must be named '[prefix_]<eos_id>_<version>' (e.g. "
         f"'eos4e40_v1.csv' or 'training_eos4e40_v1'); {hint}."
     )
+
+
+def package_stem(path: str | os.PathLike) -> str:
+    """Name of an artifacts package without its ``_domain.zip`` ending.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Package path; only its name is used.
+
+    Returns
+    -------
+    str
+        E.g. ``"eos4e40_v1"`` for ``eos4e40_v1_domain.zip``.
+
+    Raises
+    ------
+    ValueError
+        If the name does not end in ``_domain.zip``.
+    """
+    name = os.path.basename(str(path).rstrip("/\\"))
+    if not name.endswith(PACKAGE_SUFFIX):
+        raise ValueError(
+            f"{name!r} must be named '[prefix_]<eos_id>_<version>{PACKAGE_SUFFIX}' "
+            f"(e.g. 'eos4e40_v1{PACKAGE_SUFFIX}')."
+        )
+    return name[: -len(PACKAGE_SUFFIX)]
 
 
 def model_from_names(paths: dict[str, str | os.PathLike]) -> tuple[str, str]:

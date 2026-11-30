@@ -69,9 +69,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from eosquality._files import read_json, save_arrays, write_json
-from eosquality._layout import PHYSCHEM_ARRAYS_FILE as ARRAYS_FILE
-from eosquality._layout import PHYSCHEM_STATE_FILE as STATE_FILE
+from eosquality._files import save_arrays
 from eosquality.scores._base import require_file
 from eosquality.scores._training_helpers import K_NEIGHBORS
 
@@ -246,53 +244,50 @@ class PhyschemDomain:
         keep = np.arange(wanted)[None, :] != drop[:, None]
         return distances[keep].reshape(len(z), wanted - 1).mean(axis=1)
 
-    def save(self, folder: pathlib.Path) -> None:
-        """Write the arrays and a small JSON header into ``folder``.
+    def save(self, path: pathlib.Path) -> None:
+        """Write the domain as one ``.npz`` file (arrays and settings, nothing pickled).
 
         Parameters
         ----------
-        folder : pathlib.Path
-            Destination (created if missing).
+        path : pathlib.Path
+            Target ``.npz`` file.
         """
-        folder.mkdir(parents=True, exist_ok=True)
         save_arrays(
-            folder / ARRAYS_FILE,
+            path,
             {
                 "median": self.median,
                 "mean": self.mean,
                 "scale": self.scale,
                 "train": self.train,
                 "sorted_distances": self.sorted_distances,
+                "k": np.int64(self.k),
+                "clip": np.float64(self.clip),
+                "pair_median": np.float64(self.pair_median),
             },
-        )
-        write_json(
-            folder / STATE_FILE,
-            {"k": self.k, "clip": self.clip, "pair_median": self.pair_median},
         )
 
     @classmethod
-    def load(cls, folder: pathlib.Path) -> PhyschemDomain:
+    def load(cls, path: pathlib.Path) -> PhyschemDomain:
         """Read a domain written by :meth:`save`.
 
         Parameters
         ----------
-        folder : pathlib.Path
-            Folder written by :meth:`save`.
+        path : pathlib.Path
+            File written by :meth:`save`.
 
         Returns
         -------
         PhyschemDomain
         """
-        state = read_json(require_file(folder / STATE_FILE, "training_physchem"))
-        with np.load(require_file(folder / ARRAYS_FILE, "training_physchem")) as arrays:
+        with np.load(require_file(path, "training_physchem")) as arrays:
             return cls(
                 median=arrays["median"],
                 mean=arrays["mean"],
                 scale=arrays["scale"],
                 train=arrays["train"],
-                k=int(state["k"]),
-                clip=float(state["clip"]),
-                pair_median=float(state["pair_median"]),
+                k=int(arrays["k"]),
+                clip=float(arrays["clip"]),
+                pair_median=float(arrays["pair_median"]),
                 sorted_distances=arrays["sorted_distances"],
             )
 

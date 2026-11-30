@@ -16,9 +16,8 @@ def built(tmp_path_factory, smiles):
 def test_build_writes_the_index_folder(built):
     _, folder = built
     assert sorted(p.name for p in folder.iterdir()) == [
+        "index.json",
         "knn_distances.npy",
-        "metadata.json",
-        "smiles.csv",
         "vector_index.h5",
     ]
 
@@ -66,9 +65,9 @@ def test_another_rdkit_version_is_refused(built, tmp_path):
     _, folder = built
     other = tmp_path / "idx"
     shutil.copytree(folder, other)
-    meta = json.loads((other / "metadata.json").read_text())
+    meta = json.loads((other / "index.json").read_text())
     meta["rdkit_version"] = "1999.01.1"
-    (other / "metadata.json").write_text(json.dumps(meta))
+    (other / "index.json").write_text(json.dumps(meta))
     with pytest.raises(IncompatibleArtifactsError, match="RDKit version mismatch"):
         VectorIndex.load(other)
 

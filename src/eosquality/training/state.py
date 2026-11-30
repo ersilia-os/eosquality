@@ -6,9 +6,9 @@ an :class:`~eosquality.quality.ErsiliaQuality` artifacts folder)::
     metadata.json        # training_format_version, column order
     columns.json         # per column: its index folder
     ids.json             # per column: the id of each indexed molecule
+    molecules.json       # per distinct molecule set: every training molecule
     indices/c000/ …      # one VectorIndex folder per distinct molecule set
-                         # (vector_index.h5, smiles.csv, metadata.json), plus
-                         # all_smiles.txt: every training molecule of the set
+                         # (vector_index.h5, index.json)
 
 The self-kNN distances of an index serve the fit only and are not saved.
 
@@ -30,7 +30,7 @@ import time
 from dataclasses import dataclass, field
 
 from eosquality import _layout as layout
-from eosquality._files import read_json, read_lines, write_json, write_lines
+from eosquality._files import read_json, write_json
 from eosquality.exceptions import ArtifactVersionError
 from eosquality.training.data import TrainingColumn
 from eosquality.utils import console
@@ -41,7 +41,7 @@ SUBFOLDER = layout.TRAINING_SETS_DIR
 # Bump when the meaning or layout of training_sets/ changes. Independent of
 # ARTIFACT_FORMAT_VERSION so reference-only artifacts are unaffected. History:
 # git log.
-TRAINING_FORMAT_VERSION = 15
+TRAINING_FORMAT_VERSION = 16
 # Neighbours precomputed per training molecule (capped by column size).
 TRAINING_MAX_K = 10
 
@@ -138,7 +138,7 @@ def save_training_state(
     """
     folder = pathlib.Path(root) / SUBFOLDER
     folder.mkdir(parents=True, exist_ok=True)
-    meta_cols, ids = {}, {}
+    meta_cols, ids, molecules = {}, {}, {}
     saved: dict[str, str] = {}  # molecule-set signature → index folder
     for name, column in state.columns.items():
         if column.signature not in saved:
@@ -153,10 +153,11 @@ def save_training_state(
                     target,
                     ignore=shutil.ignore_patterns(layout.INDEX_KNN_FILE),
                 )
-            write_lines(target / layout.INDEX_ALL_SMILES_FILE, column.all_smiles)
+            molecules[sub] = list(column.all_smiles)
         meta_cols[name] = {"folder": saved[column.signature]}
         ids[name] = [str(i) for i in column.ids]
     write_json(folder / layout.IDS_FILE, ids)
+    write_json(folder / layout.MOLECULES_FILE, molecules)
     write_json(folder / layout.COLUMNS_FILE, meta_cols)
     write_json(
         folder / layout.METADATA_FILE,
@@ -193,16 +194,14 @@ def load_training_state(root: str | pathlib.Path) -> TrainingFitState:
         )
     meta_cols = read_json(folder / layout.COLUMNS_FILE)
     ids = read_json(folder / layout.IDS_FILE)
+    all_smiles = read_json(folder / layout.MOLECULES_FILE)
     columns: dict[str, TrainingColumn] = {}
     indices: dict[str, VectorIndex] = {}
     loaded: dict[str, VectorIndex] = {}  # index folder → index, shared by columns
-    all_smiles: dict[str, list[str]] = {}
     for name in meta["columns"]:
         sub = meta_cols[name]["folder"]
         if sub not in loaded:
-            index_dir = folder / layout.INDICES_DIR / sub
-            loaded[sub] = VectorIndex.load(index_dir)
-            all_smiles[sub] = read_lines(index_dir / layout.INDEX_ALL_SMILES_FILE)
+            loaded[sub] = VectorIndex.load(folder / layout.INDICES_DIR / sub)
         columns[name] = TrainingColumn(
             name=name,
             smiles=loaded[sub].smiles,

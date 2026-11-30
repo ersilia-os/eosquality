@@ -1,4 +1,4 @@
-"""Reading and writing the files of an artifacts folder.
+"""Reading and writing the files of an artifacts package.
 
 Every artifact file goes through these helpers, so that the same fit gives
 the same bytes on every machine: text is UTF-8 with ``\\n`` line ends
@@ -120,3 +120,57 @@ def file_digest(path: pathlib.Path) -> str:
         while chunk := f.read(_HASH_CHUNK):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def pack_folder(folder: pathlib.Path, target: pathlib.Path) -> None:
+    """Write every file of ``folder`` into one zip, at the zip's root.
+
+    Entries are sorted and carry a fixed date, so the same files always give
+    the same zip. The zip is written next to ``target`` and renamed once
+    complete: an interrupted save leaves no half-written package.
+
+    Parameters
+    ----------
+    folder : pathlib.Path
+        Folder to pack.
+    target : pathlib.Path
+        Zip file to write.
+    """
+    partial = target.with_name(target.name + ".partial")
+    try:
+        with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+                member = zipfile.ZipInfo(
+                    path.relative_to(folder).as_posix(), date_time=_ZIP_EPOCH
+                )
+                member.compress_type = zipfile.ZIP_DEFLATED
+                member.external_attr = 0o644 << 16
+                with open(path, "rb") as src, archive.open(member, "w") as dst:
+                    while chunk := src.read(_HASH_CHUNK):
+                        dst.write(chunk)
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def unpack_zip(source: pathlib.Path, folder: pathlib.Path) -> None:
+    """Extract a zip written by :func:`pack_folder` into ``folder``.
+
+    Parameters
+    ----------
+    source : pathlib.Path
+        Zip file.
+    folder : pathlib.Path
+        Existing, empty destination folder.
+
+    Raises
+    ------
+    ValueError
+        If a member would be written outside ``folder``.
+    """
+    root = folder.resolve()
+    with zipfile.ZipFile(source) as archive:
+        for member in archive.namelist():
+            if not (root / member).resolve().is_relative_to(root):
+                raise ValueError(f"{source} has an unsafe member path: {member!r}.")
+        archive.extractall(folder)
