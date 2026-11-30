@@ -6,7 +6,6 @@ import json
 import pathlib
 import time
 import zipfile
-import zlib
 from typing import TYPE_CHECKING
 
 import click
@@ -14,16 +13,19 @@ import click
 from eosquality.cli._common import (
     CliError,
     jobs_option,
+    read_csv,
     require_new_path,
+    resolve_model,
     run_command,
     verbose_option,
 )
 from eosquality.exceptions import ArtifactIntegrityError, IncompatibleArtifactsError
 from eosquality.utils import console
-from eosquality.utils.identifiers import model_from_names, package_stem
 from eosquality.utils.logging import logger
 
 if TYPE_CHECKING:  # heavy imports happen inside the command, not at CLI start-up
+    import pandas as pd
+
     from eosquality.quality import ErsiliaQuality
 
 
@@ -137,19 +139,9 @@ def run(
     )
 
 
-def _read_query(input_path: str):
+def _read_query(input_path: str) -> pd.DataFrame:
     """The query CSV, or a :class:`CliError` when it cannot be read or is empty."""
-    import pandas as pd
-
-    try:
-        query = pd.read_csv(input_path)
-    except (
-        OSError,
-        EOFError,
-        ValueError,
-        zlib.error,
-    ) as exc:  # pandas errors are ValueErrors
-        raise CliError(f"could not read query CSV '{input_path}': {exc}") from exc
+    query = read_csv(input_path, "query CSV")
     if query.empty:
         raise CliError(f"query CSV '{input_path}' has no rows.")
     return query
@@ -165,12 +157,7 @@ def _check_details_paths(eq, details_path, reference_details) -> None:
 
 def _run(input_path, artifacts, output, details) -> None:
     """Body of ``eosquality run`` (see :func:`run`)."""
-    try:
-        named = model_from_names(
-            {"--artifacts": package_stem(artifacts), "--output": output}
-        )
-    except ValueError as exc:
-        raise CliError(str(exc)) from exc
+    named = resolve_model({"--output": output}, artifacts)
     if pathlib.Path(output).suffix.lower() != ".csv":
         raise CliError(f"--output must be a .csv file (got '{output}').")
     if pathlib.Path(artifacts).is_dir():

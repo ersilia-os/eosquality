@@ -18,13 +18,14 @@ from eosquality._registry import (
 from eosquality.cli._common import (
     CliError,
     jobs_option,
+    read_csv,
     require_new_path,
+    resolve_model,
     run_command,
     staged_log,
     verbose_option,
 )
 from eosquality.utils import console
-from eosquality.utils.identifiers import model_from_names, package_stem
 from eosquality.utils.logging import logger
 
 if TYPE_CHECKING:  # heavy imports happen inside the command, not at CLI start-up
@@ -81,47 +82,6 @@ def parse_exclude(values: tuple[str, ...]) -> list[str]:
             f"{', '.join(ALL_SCORES)}."
         )
     return list(dict.fromkeys(names))
-
-
-def resolve_model(reference, training_sets, artifacts) -> tuple[str, str]:
-    """The model named by the input and artifacts paths (they must agree).
-
-    Parameters
-    ----------
-    reference, training_sets : str or None
-        ``--reference`` CSV and ``--training-sets`` folder.
-    artifacts : str
-        ``--artifacts`` package file, ``[prefix_]<eos_id>_<version>_domain.zip``.
-
-    Returns
-    -------
-    tuple of (str, str)
-        ``(eos_id, version)``.
-
-    Raises
-    ------
-    CliError
-        If a name lacks ``<eos_id>_<version>`` or the names disagree.
-    """
-    paths = {"--reference": reference, "--training-sets": training_sets}
-    paths = {k: v for k, v in paths.items() if v is not None}
-    try:
-        paths["--artifacts"] = package_stem(artifacts)
-        return model_from_names(paths)
-    except ValueError as exc:
-        raise CliError(str(exc)) from exc
-
-
-def _read_reference(path: str | None) -> pd.DataFrame | None:
-    if path is None:
-        return None
-    logger.info(f"fit | reading reference CSV {path}")
-    import pandas as pd
-
-    try:
-        return pd.read_csv(path)
-    except Exception as exc:
-        raise CliError(f"could not read reference CSV '{path}': {exc}") from exc
 
 
 @click.command(
@@ -184,7 +144,7 @@ def fit(
     reference : str or None
         Reference predictions CSV.
     training_sets : str or None
-        Training-sets folder.
+        Training-sets package.
     artifacts : str
         New artifacts file.
     exclude : tuple of str
@@ -196,19 +156,40 @@ def fit(
     verbose : bool
         Also print debug messages and full tracebacks.
     """
-    options = {k: v for k, v in locals().items() if k != "jobs"}
-    run_command(lambda: _fit(**options), verbose=verbose, command="fit", jobs=jobs)
+    run_command(
+        lambda: _fit(
+            reference=reference,
+            training_sets=training_sets,
+            artifacts=artifacts,
+            exclude=exclude,
+            max_features=max_features,
+            verbose=verbose,
+        ),
+        verbose=verbose,
+        command="fit",
+        jobs=jobs,
+    )
+
+
+def _reference(path: str | None) -> pd.DataFrame | None:
+    """The reference predictions, when given."""
+    if path is None:
+        return None
+    logger.info(f"fit | reading reference CSV {path}")
+    return read_csv(path, "reference CSV")
 
 
 def _fit(
     *, reference, training_sets, artifacts, exclude, max_features, verbose
 ) -> None:
     started = time.perf_counter()
-    folder = pathlib.Path(artifacts)
+    package = pathlib.Path(artifacts)
     if reference is None and training_sets is None:
         raise CliError("give --reference, --training-sets, or both.")
     require_new_path(artifacts, "artifacts file")
-    eos_id, version = resolve_model(reference, training_sets, artifacts)
+    eos_id, version = resolve_model(
+        {"--reference": reference, "--training-sets": training_sets}, artifacts
+    )
     excluded = parse_exclude(exclude)
     fitted = [
         s
@@ -223,17 +204,17 @@ def _fit(
             ("reference", console.path(reference) if reference else "—"),
             ("training sets", console.path(training_sets) if training_sets else "—"),
             ("scores", _score_list(fitted)),
-            ("artifacts", console.path(folder)),
+            ("artifacts", console.path(package)),
         ],
         icon="◆",
     )
     from eosquality.quality import ErsiliaQuality
 
     # Next to the artifacts, not inside: the log names this machine's paths.
-    with staged_log(folder.with_suffix(".log")) as log_path:
-        logger.info(f"fit | eosquality {eos_id} {version} → {folder}")
+    with staged_log(package.with_suffix(".log")) as log_path:
+        logger.info(f"fit | eosquality {eos_id} {version} → {package}")
         eq = ErsiliaQuality(verbose=verbose).fit(
-            _read_reference(reference),
+            _reference(reference),
             training_sets,
             eos_id=eos_id,
             version=version,
@@ -241,9 +222,9 @@ def _fit(
             max_features=max_features,
         )
         with console.section("Save") as section:
-            eq.save(folder)
-            section.summary = console.filesize(folder.stat().st_size)
-    _fit_summary(eq, folder, log_path, started)
+            eq.save(package)
+            section.summary = console.filesize(package.stat().st_size)
+    _fit_summary(eq, package, log_path, started)
 
 
 def _score_list(names) -> str:
@@ -254,7 +235,7 @@ def _score_list(names) -> str:
     return ", ".join(shown) or "—"
 
 
-def _fit_summary(eq, folder: pathlib.Path, log_path: pathlib.Path, started) -> None:
+def _fit_summary(eq, package: pathlib.Path, log_path: pathlib.Path, started) -> None:
     """Final ``✓ Fit complete`` panel."""
     eos_id, version = eq.model_
     console.summary_panel(
@@ -265,8 +246,8 @@ def _fit_summary(eq, folder: pathlib.Path, log_path: pathlib.Path, started) -> N
             ("scores", _score_list(eq.scores_)),
             (
                 "artifacts",
-                f"{console.path(folder)}  "
-                f"[dim]{console.filesize(folder.stat().st_size)}[/]",
+                f"{console.path(package)}  "
+                f"[dim]{console.filesize(package.stat().st_size)}[/]",
             ),
             ("log", console.path(log_path)),
             ("time", console.elapsed(time.perf_counter() - started)),

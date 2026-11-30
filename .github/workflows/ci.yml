@@ -63,3 +63,7 @@ jobs:
           pip install build twine
           python -m build
           twine check dist/*
+      - name: The wheel carries its data files
+        run: |
+          python -m zipfile -l dist/*.whl > wheel.txt
+          grep -q eosquality/library/physchem_scaler.json wheel.txt
