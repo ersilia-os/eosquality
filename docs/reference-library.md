@@ -54,7 +54,8 @@ data/
   examples/                                       the five example models (scripts/run_all_scores.sh)
     reference/emh_paper_<eos_id>_v1.csv           reference predictions
     training/training_<eos_id>_v1/<column>.csv    training sets
-    query/<set>_1000_<eos_id>_v1.csv              query sets
+    molecules/<set>_1000.csv                      the five query sets as SMILES lists
+    query/<set>_1000_<eos_id>_v1.csv              each model's predictions on them
     artifacts/<eos_id>_v1_domain.zip              fitted artifacts, one file per model
     scores/scores_<set>_1000_<eos_id>_v1.csv      scores, with their details files and logs
 output/
