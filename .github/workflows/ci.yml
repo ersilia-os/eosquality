@@ -34,6 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
+        threads: ["default", "1"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,7 +50,11 @@ jobs:
           grep -m1 "model name" /proc/cpuinfo
           pip freeze
       - name: Test
-        run: pytest -q --durations=15
+        run: |
+          if [ "${{ matrix.threads }}" = "1" ]; then
+            export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 NUMEXPR_MAX_THREADS=1
+          fi
+          pytest -v --durations=15
 
   package:
     runs-on: ubuntu-latest
