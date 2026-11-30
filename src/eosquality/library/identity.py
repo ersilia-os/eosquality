@@ -30,9 +30,12 @@ Environment variables:
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import re
+
+from eosquality.library._layout import METADATA_FILE, REQUIRED_FILES
 
 LIBRARY_ID: str = "ersilia_reference_library_v0"
 
@@ -145,7 +148,6 @@ def reference_library_path() -> pathlib.Path:
     pathlib.Path
         Folder of the canonical reference library.
     """
-    from eosquality.library.download import is_library_cached_and_valid
     from eosquality.utils.logging import logger
 
     override = os.environ.get("EOSQUALITY_REFERENCE_LIBRARY_PATH")
@@ -176,3 +178,43 @@ def reference_library_path() -> pathlib.Path:
         f"Run 'eosquality setup' to fetch it, or set "
         f"EOSQUALITY_REFERENCE_LIBRARY_PATH to a local checkout."
     )
+
+
+def is_library_cached_and_valid(
+    library_dir: pathlib.Path, expected_library_id: str
+) -> bool:
+    """Whether every expected file is present and the library identity matches.
+
+    Parameters
+    ----------
+    library_dir : pathlib.Path
+        Candidate library folder.
+    expected_library_id : str
+        Required ``library_name`` in its ``metadata.json``.
+
+    Returns
+    -------
+    bool
+    """
+    if not all((library_dir / name).is_file() for name in REQUIRED_FILES):
+        return False
+    try:
+        return read_library_name(library_dir / METADATA_FILE) == expected_library_id
+    except (OSError, ValueError):
+        return False
+
+
+def read_library_name(metadata_path: pathlib.Path) -> str:
+    """The ``library_name`` recorded in a library's ``metadata.json`` ("" if none).
+
+    Parameters
+    ----------
+    metadata_path : pathlib.Path
+        The metadata file.
+
+    Returns
+    -------
+    str
+    """
+    with open(metadata_path, encoding="utf-8") as f:
+        return str(json.load(f).get("library_name", ""))

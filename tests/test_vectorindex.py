@@ -75,3 +75,18 @@ def test_another_rdkit_version_is_refused(built, tmp_path):
 def test_loading_a_missing_folder_is_a_clear_error(tmp_path):
     with pytest.raises(FileNotFoundError, match="No vector index folder"):
         VectorIndex.load(tmp_path / "nope")
+
+
+def test_prebuilt_query_fingerprints_give_the_same_search(built, smiles):
+    """Built once per run, they must be the bits FPSim2 builds from a SMILES."""
+    vi, _ = built
+    queries = smiles[90:130]  # some indexed, some not
+    fingerprints = vi.query_fingerprints(queries, *vi.fingerprint_settings)
+    plain = vi.query(queries, 5)
+    reused = vi.query(queries, 5, fingerprints=fingerprints)
+    np.testing.assert_array_equal(reused[0], plain[0])
+    np.testing.assert_array_equal(reused[1], plain[1])
+    for smi, fp in zip(queries[:5], fingerprints[:5], strict=True):
+        np.testing.assert_array_equal(
+            vi._engine.load_query(fp), vi._engine.load_query(smi)
+        )

@@ -20,9 +20,7 @@ import pathlib
 
 import numpy as np
 
-SMILES_FILE = "smiles.csv"
-METADATA_FILE = "metadata.json"
-KEYS_FILE = "connectivity_keys.npz"
+from eosquality.library._layout import KEYS_FILE, METADATA_FILE, SMILES_FILE
 
 
 class ReferenceLibrary:

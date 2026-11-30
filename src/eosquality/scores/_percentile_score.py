@@ -24,7 +24,7 @@ import pandas as pd
 from eosquality._files import save_array, write_json
 from eosquality._layout import SELF_AGGREGATES_FILE, STATE_FILE
 from eosquality.schema.infer import validate_against_schema
-from eosquality.scores._base import ScoreComponent, read_json, require_file
+from eosquality.scores._base import ReferenceComponent, read_json, require_file
 from eosquality.scores._calibration import (
     _cdf_score,
     _sorted_finite,
@@ -46,7 +46,7 @@ class PercentileRunResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-class PercentileScore(ScoreComponent):
+class PercentileScore(ReferenceComponent):
     """Base of :class:`Typicality` and :class:`Extremity` (shared state only)."""
 
     #: Public score name, e.g. ``"ref_typicality"``; the Series are ``<SCORE>_pct``
@@ -149,15 +149,15 @@ class PercentileScore(ScoreComponent):
             Percentile, Q66 aggregate, per-feature values and metadata.
         """
         self._check_fitted()
-        assert self._shared is not None and self._sorted_self_aggregates is not None
+        assert self._sorted_self_aggregates is not None
         if query_repr is None:
-            validate_against_schema(query, self._shared.schema)
-            query_repr = _make_query_repr(self._shared, query)
+            validate_against_schema(query, self.shared_.schema)
+            query_repr = _make_query_repr(self.shared_, query)
         per_feature = self._per_feature(query_repr)
         per_feature_pct = self._percentiles(query_repr, per_feature)
         score = _cdf_score(q66(per_feature_pct), self._sorted_self_aggregates)
         idx = list(query.index)
-        columns = list(self._shared.selected_columns)
+        columns = list(self.shared_.selected_columns)
         return PercentileRunResult(
             score=pd.Series(score, index=idx, name=f"{self.SCORE}_pct"),
             score_raw=pd.Series(q66(per_feature), index=idx, name=f"{self.SCORE}_raw"),
@@ -169,23 +169,18 @@ class PercentileScore(ScoreComponent):
     # -- persistence --------------------------------------------------------
 
     def _save_own(self, folder: pathlib.Path) -> None:
-        assert self._shared is not None and self._sorted_self_aggregates is not None
+        assert self._sorted_self_aggregates is not None
         save_array(folder / SELF_AGGREGATES_FILE, self._sorted_self_aggregates)
         state = {
             "anchor": self._anchor,
-            "columns": list(self._shared.selected_columns),
+            "columns": list(self.shared_.selected_columns),
             **self._save_columns(folder),
         }
         write_json(folder / STATE_FILE, state)
 
     def _load_own(self, folder: pathlib.Path) -> None:
-        assert self._shared is not None
         state = read_json(folder / STATE_FILE, self.NAME)
-        if state["columns"] != list(self._shared.selected_columns):
-            raise ValueError(
-                f"{self.NAME}/{STATE_FILE} columns do not match the shared "
-                "selected columns."
-            )
+        self._check_columns(state["columns"], self.shared_.selected_columns, STATE_FILE)
         self._sorted_self_aggregates = np.load(
             require_file(folder / SELF_AGGREGATES_FILE, self.NAME)
         )

@@ -25,9 +25,10 @@ import time
 import numpy as np
 
 from eosquality._files import save_arrays
+from eosquality._layout import KEYS_FILE
+from eosquality.scores._base import TrainingComponent
 from eosquality.scores._match import MatchRunResult, MatchScore
 from eosquality.scores._match_keys import (
-    KEYS_FILE,
     _layers,
     _scaffold,  # noqa: F401  (re-exported: the scaffold helper used by the tests)
     connectivity_layer,  # noqa: F401  (re-exported)
@@ -43,14 +44,12 @@ class TrainingMatchRunResult(MatchRunResult):
     """Result returned by :meth:`TrainingMatch.run`."""
 
 
-class TrainingMatch(MatchScore):
+class TrainingMatch(MatchScore, TrainingComponent):
     """Connectivity-layer match of a query against all training molecules."""
 
     NAME = SUBFOLDER
     PREFIX = "trn"
     RESULT = TrainingMatchRunResult
-    USES_SHARED = False  # X only: needs the training sets, not the reference
-    USES_TRAINING = True
 
     def __init__(self) -> None:
         super().__init__()

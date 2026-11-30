@@ -1,9 +1,10 @@
 """Common scaffolding for the per-score components.
 
-Every score class persists its own state in a subfolder, next to the shared
-fit state under ``<root>/shared/`` (reference scores that use it).
-:class:`ScoreComponent` owns that boilerplate so each score only implements
-its own ``_save_own`` / ``_load_own`` pair. The time and duration of a fit
+Every score class persists its own state in a subfolder, next to the state of
+its modality (``<root>/shared/`` or ``<root>/training_sets/``).
+:class:`ScoreComponent` owns that boilerplate, with one subclass per modality
+(:class:`ReferenceComponent`, :class:`TrainingComponent`), so each score only
+implements its own ``_save_own`` / ``_load_own`` pair. The time and duration of a fit
 are kept in memory only: nothing in a score's folder depends on when or
 where it was fitted.
 
@@ -20,28 +21,31 @@ from __future__ import annotations
 import pathlib
 import time
 from datetime import UTC, datetime
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from eosquality import _files
 from eosquality.shared.io import load_shared, save_shared
 from eosquality.shared.state import SharedFitState
 
+if TYPE_CHECKING:  # the training state imports FPSim2
+    from eosquality.training.state import TrainingFitState
+
 
 class ScoreComponent:
-    """Base class for score components.
+    """Base class of every score component.
 
-    Subclasses set :attr:`NAME` (also the subfolder name), implement
-    :attr:`is_fitted_`, :meth:`_save_own` and :meth:`_load_own`, and call
+    A component is fitted on the state of its modality (its *upstream*: the
+    shared fit state of the reference modality, or the training sets), which
+    it also needs at run time. :class:`ReferenceComponent` and
+    :class:`TrainingComponent` each handle one upstream; a score subclasses
+    one of them, sets :attr:`NAME` (also its subfolder name), implements
+    :attr:`is_fitted_`, :meth:`_save_own` and :meth:`_load_own`, and calls
     :meth:`_finish_fit` at the end of ``fit``.
     """
 
     NAME: ClassVar[str] = ""
-    USES_SHARED: ClassVar[bool] = True
-    USES_TRAINING: ClassVar[bool] = False
 
     def __init__(self) -> None:
-        self._shared: SharedFitState | None = None
-        self._training = None  # TrainingFitState, for training-modality scores
         self._fit_duration_seconds: float | None = None
         self._fit_timestamp: str | None = None
 
@@ -59,7 +63,7 @@ class ScoreComponent:
     # ------------------------------------------------------------------
 
     def save(self, root: str | pathlib.Path) -> pathlib.Path:
-        """Persist ``shared/`` and this component's subfolder.
+        """Persist the upstream state and this component's subfolder.
 
         Parameters
         ----------
@@ -72,20 +76,14 @@ class ScoreComponent:
             ``root``.
         """
         self._check_fitted()
-        if self.USES_SHARED:
-            assert self._shared is not None
-            save_shared(self._shared, root)
-        if self.USES_TRAINING:
-            from eosquality.training.state import save_training_state
-
-            save_training_state(self._training, root)
+        self._save_upstream(pathlib.Path(root))
         return self.save_component(root)
 
     def save_component(self, root: str | pathlib.Path) -> pathlib.Path:
-        """Persist only this component's own subfolder (no ``shared/``).
+        """Persist only this component's own subfolder (no upstream state).
 
         Used by :class:`~eosquality.quality.ErsiliaQuality`, which writes
-        the shared upstream state once for all components.
+        the upstream state once for all components.
 
         Parameters
         ----------
@@ -104,50 +102,31 @@ class ScoreComponent:
         return pathlib.Path(root)
 
     @classmethod
-    def load(
-        cls,
-        root: str | pathlib.Path,
-        *,
-        shared: SharedFitState | None = None,
-        training=None,
-    ):
-        """Reconstruct from ``<root>/``.
-
-        ``shared`` / ``training`` may be passed in when already
-        loaded (the orchestrator does this); otherwise they are read from disk.
-
-        Parameters
-        ----------
-        root : str or pathlib.Path
-            Folder holding the component subfolder (and ``shared/``).
-        shared : SharedFitState, optional
-            Already-loaded shared state.
-        training : TrainingFitState, optional
-            Already-loaded training state (training-mode components).
-
-        Returns
-        -------
-        ScoreComponent
-            The loaded component.
-        """
+    def _load(cls, root: str | pathlib.Path, upstream: Any) -> Self:
+        """Reconstruct from ``<root>/``; ``upstream`` is read from disk when ``None``."""
         folder = pathlib.Path(root) / cls.NAME
         if not folder.is_dir():
             raise FileNotFoundError(
                 f"Expected {cls.NAME} artifacts at {folder}, but the folder "
                 "does not exist."
             )
-        if cls.USES_SHARED and shared is None:
-            shared = load_shared(root)
-        if cls.USES_TRAINING and training is None:
-            from eosquality.training.state import load_training_state
-
-            training = load_training_state(root)
         instance = cls()
-        instance._shared = shared if cls.USES_SHARED else None
-        instance._training = training if cls.USES_TRAINING else None
+        instance._set_upstream(
+            cls._load_upstream(pathlib.Path(root)) if upstream is None else upstream
+        )
         instance._load_own(folder)
         instance._check_fitted()
         return instance
+
+    def _save_upstream(self, root: pathlib.Path) -> None:
+        raise NotImplementedError
+
+    @classmethod
+    def _load_upstream(cls, root: pathlib.Path) -> Any:
+        raise NotImplementedError
+
+    def _set_upstream(self, upstream: Any) -> None:
+        raise NotImplementedError
 
     def _save_own(self, folder: pathlib.Path) -> None:
         raise NotImplementedError
@@ -156,7 +135,7 @@ class ScoreComponent:
         raise NotImplementedError
 
     # ------------------------------------------------------------------
-    # Properties
+    # State
     # ------------------------------------------------------------------
 
     @property
@@ -169,6 +148,59 @@ class ScoreComponent:
         """
         raise NotImplementedError
 
+    def _check_fitted(self) -> None:
+        if not self.is_fitted_:
+            raise RuntimeError(
+                f"{type(self).__name__} must be fitted (or loaded) before use."
+            )
+
+    def _check_columns(self, saved: list[str], expected: list[str], file: str) -> None:
+        """Require a saved file to describe exactly the columns of the upstream state."""
+        if list(saved) != list(expected):
+            raise ValueError(
+                f"{self.NAME}/{file} columns do not match the columns of the "
+                "state it was saved with."
+            )
+
+
+class ReferenceComponent(ScoreComponent):
+    """A score of the reference modality: fitted on the shared fit state."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._shared: SharedFitState | None = None
+
+    @classmethod
+    def load(
+        cls, root: str | pathlib.Path, *, shared: SharedFitState | None = None
+    ) -> Self:
+        """Reconstruct from ``<root>/``.
+
+        Parameters
+        ----------
+        root : str or pathlib.Path
+            Folder holding the component subfolder (and ``shared/``).
+        shared : SharedFitState, optional
+            Already-loaded shared state (the orchestrator passes it); read
+            from ``<root>/shared/`` otherwise.
+
+        Returns
+        -------
+        ReferenceComponent
+            The loaded component.
+        """
+        return cls._load(root, shared)
+
+    def _save_upstream(self, root: pathlib.Path) -> None:
+        save_shared(self.shared_, root)
+
+    @classmethod
+    def _load_upstream(cls, root: pathlib.Path) -> SharedFitState:
+        return load_shared(root)
+
+    def _set_upstream(self, upstream: SharedFitState) -> None:
+        self._shared = upstream
+
     @property
     def shared_(self) -> SharedFitState:
         """The shared fit state.
@@ -177,15 +209,68 @@ class ScoreComponent:
         -------
         SharedFitState
         """
-        self._check_fitted()
-        assert self._shared is not None
-        return self._shared
-
-    def _check_fitted(self) -> None:
-        if not self.is_fitted_:
+        if self._shared is None:
             raise RuntimeError(
                 f"{type(self).__name__} must be fitted (or loaded) before use."
             )
+        return self._shared
+
+
+class TrainingComponent(ScoreComponent):
+    """A score of the training modality: fitted on the training sets."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._training: TrainingFitState | None = None
+
+    @classmethod
+    def load(
+        cls, root: str | pathlib.Path, *, training: TrainingFitState | None = None
+    ) -> Self:
+        """Reconstruct from ``<root>/``.
+
+        Parameters
+        ----------
+        root : str or pathlib.Path
+            Folder holding the component subfolder (and ``training_sets/``).
+        training : TrainingFitState, optional
+            Already-loaded training state (the orchestrator passes it); read
+            from ``<root>/training_sets/`` otherwise.
+
+        Returns
+        -------
+        TrainingComponent
+            The loaded component.
+        """
+        return cls._load(root, training)
+
+    def _save_upstream(self, root: pathlib.Path) -> None:
+        from eosquality.training.state import save_training_state
+
+        save_training_state(self.training_, root)
+
+    @classmethod
+    def _load_upstream(cls, root: pathlib.Path) -> TrainingFitState:
+        from eosquality.training.state import load_training_state
+
+        return load_training_state(root)
+
+    def _set_upstream(self, upstream: TrainingFitState) -> None:
+        self._training = upstream
+
+    @property
+    def training_(self) -> TrainingFitState:
+        """The training sets and their indices.
+
+        Returns
+        -------
+        TrainingFitState
+        """
+        if self._training is None:
+            raise RuntimeError(
+                f"{type(self).__name__} must be fitted (or loaded) before use."
+            )
+        return self._training
 
 
 def require_file(path: pathlib.Path, component: str) -> pathlib.Path:

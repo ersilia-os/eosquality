@@ -178,7 +178,7 @@ class Logger:
         self.set_level("DEBUG" if verbose else DEFAULT_LEVEL)
         _enable_console(self._verbose)
 
-    def add_file(self, path: str | pathlib.Path) -> int:
+    def _add_file(self, path: str | pathlib.Path) -> int:
         """Start writing every eosquality record (DEBUG+) to ``path``.
 
         Parameters
@@ -189,7 +189,7 @@ class Logger:
         Returns
         -------
         int
-            Sink id, for :meth:`remove_file`.
+            Sink id, for :meth:`_remove_file`.
         """
         pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
         return self.logger.add(
@@ -202,13 +202,13 @@ class Logger:
             enqueue=False,
         )
 
-    def remove_file(self, sink_id: int) -> None:
-        """Stop and close a file sink added by :meth:`add_file`.
+    def _remove_file(self, sink_id: int) -> None:
+        """Stop and close a file sink added by :meth:`_add_file`.
 
         Parameters
         ----------
         sink_id : int
-            Id returned by :meth:`add_file`.
+            Id returned by :meth:`_add_file`.
         """
         try:
             self.logger.remove(sink_id)
@@ -229,7 +229,7 @@ class Logger:
         pathlib.Path
             The log file path.
         """
-        sink = self.add_file(path)
+        sink = self._add_file(path)
         try:
             yield pathlib.Path(path)
         except BaseException as exc:
@@ -240,7 +240,7 @@ class Logger:
             )
             raise
         finally:
-            self.remove_file(sink)
+            self._remove_file(sink)
 
     # ------------------------------------------------------------------
     # Levels
@@ -285,16 +285,6 @@ class Logger:
             Message.
         """
         self.logger.opt(depth=1).warning(text)
-
-    def error(self, text: str) -> None:
-        """Report a failure the caller is expected to handle or surface.
-
-        Parameters
-        ----------
-        text : str
-            Message.
-        """
-        self.logger.opt(depth=1).error(text)
 
 
 logger = Logger()
