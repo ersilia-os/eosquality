@@ -24,8 +24,8 @@
 #     (~/.eosquality/), ./data/indices/ or EOSQUALITY_REFERENCE_LIBRARY_PATH.
 #     Its smiles.csv is the molecule list given to isaura
 #
-# The fit log goes to logs/ (it names local paths, so it is kept out of
-# output/, which is uploaded as a whole). Nothing is uploaded. All progress goes to stderr; stdout prints only the
+# Only the zip is kept: the fit log is deleted (it names local paths, and
+# output/ is uploaded as a whole). Nothing is uploaded. All progress goes to stderr; stdout prints only the
 # final zip path.
 
 set -euo pipefail
@@ -89,8 +89,6 @@ isaura read -i "$REF_LIB" -m "$MODEL_ID" -v "$VERSION" -pn "$PROJECT_NAME" -o "$
 OUTDIR="$ROOT/output/${REF_BASENAME}"
 mkdir -p "$OUTDIR"
 ZIP="$OUTDIR/${SNAPSHOT}_domain.zip"
-LOGDIR="$ROOT/logs"
-mkdir -p "$LOGDIR"
 rm -f "$ZIP" "${ZIP%.zip}.log"     # overwrite on re-run
 
 if [[ -d "$TRAINING" ]]; then
@@ -106,8 +104,7 @@ unzip -p "$ZIP" reference_mode/shared/metadata.json | grep -q '"library_path": "
     || die "the artifacts record a local library path; fit on the canonical library"
 
 # `fit` writes its log next to the file; output/ must hold the store only.
-mv -f "${ZIP%.zip}.log" "$LOGDIR/"
+rm -f "${ZIP%.zip}.log"
 
-log "log: logs/${SNAPSHOT}_domain.log"
 log "done. To publish: eosvc upload --path output/${REF_BASENAME}/${SNAPSHOT}_domain.zip"
 printf '%s\n' "$ZIP"
