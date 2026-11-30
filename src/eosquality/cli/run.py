@@ -18,7 +18,7 @@ from eosquality.cli._common import (
     run_command,
     verbose_option,
 )
-from eosquality.exceptions import IncompatibleArtifactsError
+from eosquality.exceptions import ArtifactIntegrityError, IncompatibleArtifactsError
 from eosquality.utils import console
 from eosquality.utils.identifiers import model_from_names
 from eosquality.utils.logging import logger
@@ -55,6 +55,8 @@ def _load_artifacts(path: str) -> ErsiliaQuality:
         raise CliError(
             f"artifact at '{path}' is incomplete — refit may be required: {exc}"
         ) from exc
+    except ArtifactIntegrityError as exc:
+        raise CliError(f"artifact at '{path}' cannot be trusted: {exc}") from exc
     except IncompatibleArtifactsError as exc:
         raise CliError(
             f"artifact at '{path}' is not compatible with this eosquality install: {exc}"

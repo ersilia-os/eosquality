@@ -18,7 +18,7 @@ import pandas as pd
 from eosquality.scores._base import require_file
 from eosquality.utils.parallel import map_rows
 
-KEYS_FILE = "connectivity_keys.npz"
+KEYS_FILE = "connectivity_keys.npz"  # also the name in a library folder
 # Characters of an InChIKey that form its connectivity layer (first block).
 CONNECTIVITY_LENGTH = 14
 

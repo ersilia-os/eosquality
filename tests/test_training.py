@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import resign
 
 from eosquality import ErsiliaQuality
 from eosquality.exceptions import SchemaError
@@ -395,6 +396,7 @@ def test_training_artifacts_of_another_format_are_rejected(training_dir, tmp_pat
     meta = json.loads(meta_path.read_text())
     meta["training_format_version"] = 1
     meta_path.write_text(json.dumps(meta))
+    resign(tmp_path / "art")
     with pytest.raises(ArtifactVersionError, match="training format 1"):
         ErsiliaQuality.load(tmp_path / "art")
 

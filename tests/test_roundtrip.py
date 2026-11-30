@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import resign
 
 from eosquality import ErsiliaQuality, Typicality
 from eosquality.exceptions import (
@@ -73,6 +74,7 @@ def test_old_format_is_rejected(fitted, tmp_path):
     meta = json.loads(meta_path.read_text())
     del meta["format_version"]
     meta_path.write_text(json.dumps(meta))
+    resign(tmp_path / "art")
     with pytest.raises(ArtifactVersionError):
         ErsiliaQuality.load(tmp_path / "art")
 
@@ -174,6 +176,7 @@ def test_artifacts_of_another_library_or_major_are_refused(
     meta_path = tmp_path / "art/reference_mode/shared/metadata.json"
     meta = json.loads(meta_path.read_text())
     meta_path.write_text(json.dumps({**meta, **edit}))
+    resign(tmp_path / "art")
     with pytest.raises(IncompatibleArtifactsError, match=message):
         ErsiliaQuality.load(tmp_path / "art")
 

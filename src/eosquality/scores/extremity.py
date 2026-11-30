@@ -33,12 +33,13 @@ from typing import Any
 
 import numpy as np
 
+from eosquality._files import save_arrays
+from eosquality._layout import COLUMN_TABLES_FILE, set_key
 from eosquality.scores._base import require_file
 from eosquality.scores._helpers import _cdf_score
 from eosquality.scores._percentile_score import PercentileScore
 
 SUBFOLDER = "extremity"
-COLUMN_TABLES_FILE = "column_tables.npz"
 
 
 class Extremity(PercentileScore):
@@ -75,16 +76,16 @@ class Extremity(PercentileScore):
 
     def _save_columns(self, folder: pathlib.Path) -> dict[str, Any]:
         assert self._column_tables is not None
-        np.savez(
+        save_arrays(
             folder / COLUMN_TABLES_FILE,
-            **{f"c{j:03d}": t for j, t in enumerate(self._column_tables.values())},
+            {set_key(j): t for j, t in enumerate(self._column_tables.values())},
         )
         return {}
 
     def _load_columns(self, folder: pathlib.Path, state: dict[str, Any]) -> None:
         with np.load(require_file(folder / COLUMN_TABLES_FILE, self.NAME)) as npz:
             self._column_tables = {
-                name: npz[f"c{j:03d}"] for j, name in enumerate(state["columns"])
+                name: npz[set_key(j)] for j, name in enumerate(state["columns"])
             }
 
     def _has_columns(self) -> bool:

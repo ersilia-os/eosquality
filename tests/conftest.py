@@ -61,6 +61,22 @@ def _cached_descriptors():
     physchem._compute_one = original
 
 
+def resign(folder) -> None:
+    """Rewrite the manifest's file list after a test edited a saved file.
+
+    For the tests of what the loader does with a readable but wrong file;
+    without this the checksum check refuses the edit first.
+    """
+    import json
+
+    from eosquality._artifacts import file_table
+
+    path = pathlib.Path(folder) / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["files"] = file_table(pathlib.Path(folder))
+    path.write_text(json.dumps(manifest))
+
+
 @pytest.fixture(autouse=True)
 def _no_user_library(tmp_path_factory, monkeypatch):
     """Hide the developer's own ``~/.eosquality`` library from every test.

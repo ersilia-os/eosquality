@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 
+from eosquality.exceptions import IncompatibleArtifactsError
 from eosquality.vectorindex import VectorIndex
 
 
@@ -68,7 +69,7 @@ def test_another_rdkit_version_is_refused(built, tmp_path):
     meta = json.loads((other / "metadata.json").read_text())
     meta["rdkit_version"] = "1999.01.1"
     (other / "metadata.json").write_text(json.dumps(meta))
-    with pytest.raises(RuntimeError, match="RDKit version mismatch"):
+    with pytest.raises(IncompatibleArtifactsError, match="RDKit version mismatch"):
         VectorIndex.load(other)
 
 

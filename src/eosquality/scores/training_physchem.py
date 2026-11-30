@@ -28,7 +28,6 @@ ordinary, or the reverse.
 
 from __future__ import annotations
 
-import json
 import pathlib
 import time
 from dataclasses import dataclass, field
@@ -37,6 +36,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from eosquality._files import write_json
+from eosquality._layout import STATE_FILE, set_key
 from eosquality.scores._base import ScoreComponent, read_json
 from eosquality.scores._helpers import _cdf_score
 from eosquality.scores._physchem_domain import PhyschemDomain
@@ -51,7 +52,6 @@ from eosquality.utils import console
 from eosquality.utils.logging import logger
 
 SUBFOLDER = "training_physchem"
-STATE_FILE = "state.json"
 
 
 @dataclass
@@ -181,11 +181,12 @@ class TrainingPhyschem(ScoreComponent):
         folders: dict[str, str] = {}
         for name, domain in self._domains.items():
             if id(domain) not in saved:
-                saved[id(domain)] = f"c{len(saved):03d}"
+                saved[id(domain)] = set_key(len(saved))
                 domain.save(folder / saved[id(domain)])
             folders[name] = saved[id(domain)]
-        with open(folder / STATE_FILE, "w") as f:
-            json.dump({"columns": list(self._domains), "folders": folders}, f, indent=2)
+        write_json(
+            folder / STATE_FILE, {"columns": list(self._domains), "folders": folders}
+        )
 
     def _load_own(self, folder: pathlib.Path) -> None:
         assert self._training is not None

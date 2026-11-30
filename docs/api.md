@@ -53,8 +53,9 @@ eq.save("artifacts/")
 eq = ErsiliaQuality.load("artifacts/")
 ```
 
-`save` writes one subfolder per fitted modality, `reference_mode/` and `training_mode/`, plus `manifest.json` (see [diagram.md](diagram.md#save-layout)). It refuses a folder that already holds artifacts (`FileExistsError`), as the CLI does. `load` reconstructs whichever modalities are present. It raises the following errors:
+`save` writes one subfolder per fitted modality, `reference_mode/` and `training_mode/`, plus `manifest.json` (see [diagram.md](diagram.md#save-layout)). It refuses a folder that already holds artifacts (`FileExistsError`), as the CLI does. `load` first checks every file against the sizes and checksums in `manifest.json`, then reconstructs whichever modalities the fit wrote. It raises the following errors:
 - `ArtifactVersionError`: the artifacts were written in an older on-disk format. Refit them.
+- `ArtifactIntegrityError`: a file is missing or differs from the size or checksum in `manifest.json`. Download or copy the artifacts again.
 - `IncompatibleArtifactsError`: the artifacts were fit against a different reference library or package major version.
 
 **Post-fit attributes.**

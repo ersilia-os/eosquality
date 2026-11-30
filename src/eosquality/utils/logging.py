@@ -15,7 +15,7 @@ above it.
   neither rotated nor pruned (retention globbing could delete unrelated logs).
   An exception escaping the block is recorded in it, with its traceback.
   ``diagnose=False`` keeps variable values (e.g. SMILES) out of tracebacks.
-  The CLI writes one per command (``<artifacts>/eosquality.log`` for
+  The CLI writes one per command (``<artifacts>.log`` for
   ``fit``, ``<output>.log`` for ``run``).
 
 eosquality logs through a loguru logger bound with ``extra["eosquality"]``,

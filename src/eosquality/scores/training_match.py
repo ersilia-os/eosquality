@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from eosquality._files import save_arrays
 from eosquality.scores._base import ScoreComponent
 from eosquality.scores._match_keys import (
     KEYS_FILE,
@@ -35,7 +36,6 @@ from eosquality.scores._match_keys import (
     _scaffold,  # noqa: F401  (re-exported: the scaffold helper used by the tests)
     connectivity_layer,  # noqa: F401  (re-exported)
     load_keys,
-    save_keys,
     unique_keys,
 )
 from eosquality.scores._training_helpers import QueryFeatures
@@ -137,7 +137,10 @@ class TrainingMatch(ScoreComponent):
 
     def _save_own(self, folder: pathlib.Path) -> None:
         assert self._molecules is not None and self._scaffolds is not None
-        save_keys(folder / KEYS_FILE, self._molecules, self._scaffolds)
+        save_arrays(
+            folder / KEYS_FILE,
+            {"molecules": self._molecules, "scaffolds": self._scaffolds},
+        )
 
     def _load_own(self, folder: pathlib.Path) -> None:
         self._molecules, self._scaffolds = load_keys(folder / KEYS_FILE, self.NAME)

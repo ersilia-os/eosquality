@@ -13,7 +13,6 @@ files.
 
 from __future__ import annotations
 
-import json
 import pathlib
 import time
 from dataclasses import dataclass, field
@@ -22,6 +21,8 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
+from eosquality._files import write_json
+from eosquality._layout import SELF_AGGREGATES_FILE, STATE_FILE
 from eosquality.schema.infer import validate_against_schema
 from eosquality.scores._base import ScoreComponent, read_json, require_file
 from eosquality.scores._helpers import (
@@ -35,9 +36,6 @@ from eosquality.scores._helpers import (
 )
 from eosquality.shared.state import SharedFitState
 from eosquality.utils.logging import logger
-
-STATE_FILE = "state.json"
-SELF_AGGREGATES_FILE = "reference_self_aggregates.npy"
 
 
 @dataclass
@@ -187,8 +185,7 @@ class PercentileScore(ScoreComponent):
             "columns": list(self._shared.selected_columns),
             **self._save_columns(folder),
         }
-        with open(folder / STATE_FILE, "w") as f:
-            json.dump(state, f)
+        write_json(folder / STATE_FILE, state)
 
     def _load_own(self, folder: pathlib.Path) -> None:
         assert self._shared is not None

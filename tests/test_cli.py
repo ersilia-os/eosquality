@@ -3,6 +3,7 @@ import pathlib
 
 import pandas as pd
 import pytest
+from conftest import resign
 
 from eosquality.cli import main
 
@@ -139,7 +140,9 @@ def test_run_refuses_artifacts_of_another_model(files, capsys):
 def test_fit_and_run_write_log_files(files):
     fit = ["fit", "-r", files["reference"], "-a", files["artifacts"]]
     assert _run([*fit, "--exclude", "ref_match"]) == 0
-    fit_log = (files["tmp"] / "artifacts_eos0aaa_v1" / "eosquality.log").read_text()
+    # Next to the artifacts, not inside: the log names this machine's paths.
+    fit_log = (files["tmp"] / "artifacts_eos0aaa_v1.log").read_text()
+    assert not list((files["tmp"] / "artifacts_eos0aaa_v1").glob("*.log"))
     assert "| INFO     | eosquality." in fit_log
     assert "[eosframes]" not in fit_log and "eosframes" in fit_log  # routed
     run = ["run", "-i", files["query"], "-a", files["artifacts"], "-o", files["output"]]
@@ -382,10 +385,16 @@ def test_run_reports_unusable_artifacts(files, capsys):
     intact = meta.read_text()
     meta.write_text("{not json")
     assert _run(run) == 1
+    assert "cannotbetrusted" in _err(capsys)  # the checksum check comes first
+    resign(art)
+    assert _run(run) == 1
     assert "malformedJSON" in _err(capsys)
     # ... or whose array file was cut short
     meta.write_text(intact)
     npy = next(art.rglob("*.npy"))
     npy.write_bytes(npy.read_bytes()[:50])
+    assert _run(run) == 1
+    assert "cannotbetrusted" in _err(capsys)
+    resign(art)
     assert _run(run) == 1
     assert "unreadablearrayfile" in _err(capsys)

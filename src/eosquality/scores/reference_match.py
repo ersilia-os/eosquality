@@ -21,7 +21,6 @@ against; the keys are read from that library when the score first runs.
 
 from __future__ import annotations
 
-import json
 import pathlib
 import time
 from dataclasses import dataclass, field
@@ -30,6 +29,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from eosquality._files import write_json
+from eosquality._layout import STATE_FILE
 from eosquality.library.reference import ReferenceLibrary
 from eosquality.scores._base import ScoreComponent, read_json
 from eosquality.scores._match_keys import _flags
@@ -37,7 +38,6 @@ from eosquality.scores._training_helpers import QueryFeatures
 from eosquality.shared.state import SharedFitState
 
 SUBFOLDER = "match"
-STATE_FILE = "state.json"
 
 
 @dataclass
@@ -148,10 +148,10 @@ class ReferenceMatch(ScoreComponent):
         return self._library
 
     def _save_own(self, folder: pathlib.Path) -> None:
-        with open(folder / STATE_FILE, "w") as f:
-            json.dump(
-                {"n_molecules": self.n_molecules, "n_scaffolds": self.n_scaffolds}, f
-            )
+        write_json(
+            folder / STATE_FILE,
+            {"n_molecules": self.n_molecules, "n_scaffolds": self.n_scaffolds},
+        )
 
     def _load_own(self, folder: pathlib.Path) -> None:
         state = read_json(folder / STATE_FILE, self.NAME)

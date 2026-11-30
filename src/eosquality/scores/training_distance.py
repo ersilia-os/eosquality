@@ -31,7 +31,6 @@ similarities, the columns each belongs to).
 
 from __future__ import annotations
 
-import json
 import pathlib
 import time
 from dataclasses import dataclass, field
@@ -40,6 +39,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from eosquality._files import save_arrays, write_json
+from eosquality._layout import LOO_FILE, STATE_FILE, set_key
 from eosquality.scores._base import ScoreComponent, read_json, require_file
 from eosquality.scores._helpers import _cdf_score, _sorted_finite, query_keys
 from eosquality.scores._training_helpers import (
@@ -53,8 +54,6 @@ from eosquality.training.state import TrainingFitState
 from eosquality.utils.logging import logger
 
 SUBFOLDER = "training_distance"
-STATE_FILE = "state.json"
-LOO_FILE = "loo_mean_distances.npz"
 # The columns of this score's details table, one row per query. ``nn_*``
 # describe the K_NEIGHBORS nearest training molecules over all columns, closest
 # first, "|"-separated (``nn_columns``: ";" between the columns of one molecule).
@@ -231,12 +230,22 @@ class TrainingDistance(ScoreComponent):
     def _save_own(self, folder: pathlib.Path) -> None:
         assert self._columns is not None and self._k is not None
         assert self._loo is not None
-        np.savez(
-            folder / LOO_FILE,
-            **{f"c{j:03d}": self._loo[n] for j, n in enumerate(self._columns)},
+        assert self._training is not None
+        # The columns of one panel share an index, hence a table: save it once.
+        keys: dict[int, str] = {}  # id of an index → its table
+        tables: dict[str, str] = {}
+        arrays: dict[str, np.ndarray] = {}
+        for name in self._columns:
+            index = self._training.indices[name]
+            if id(index) not in keys:
+                keys[id(index)] = set_key(len(keys))
+                arrays[keys[id(index)]] = _narrowed(self._loo[name])
+            tables[name] = keys[id(index)]
+        save_arrays(folder / LOO_FILE, arrays)
+        write_json(
+            folder / STATE_FILE,
+            {"columns": self._columns, "k": self._k, "tables": tables},
         )
-        with open(folder / STATE_FILE, "w") as f:
-            json.dump({"columns": self._columns, "k": self._k}, f, indent=2)
 
     def _load_own(self, folder: pathlib.Path) -> None:
         assert self._training is not None
@@ -248,7 +257,8 @@ class TrainingDistance(ScoreComponent):
                 "training_sets/metadata.json."
             )
         with np.load(require_file(folder / LOO_FILE, self.NAME)) as npz:
-            self._loo = {n: npz[f"c{j:03d}"] for j, n in enumerate(names)}
+            loaded = {key: npz[key].astype(np.float64) for key in npz.files}
+        self._loo = {n: loaded[state["tables"][n]] for n in names}
         self._k = {n: int(state["k"][n]) for n in names}
         self._columns = names
 
@@ -317,3 +327,13 @@ def _neighbours(columns, neighbours) -> dict[str, list]:
         out["nn_similarities"].append("|".join(f"{1 - v[0]:.3f}" for _, v in top))
         out["nn_columns"].append("|".join(";".join(v[2]) for _, v in top))
     return out
+
+
+def _narrowed(table: np.ndarray) -> np.ndarray:
+    """``table`` as float32 when that keeps every value exactly, else unchanged.
+
+    The leave-one-out values are means of float32 distances, so they normally
+    fit; the check keeps the saved calibration lossless whatever produced them.
+    """
+    narrow = table.astype(np.float32)
+    return narrow if np.array_equal(narrow.astype(table.dtype), table) else table

@@ -64,12 +64,14 @@ forest does not have.
 
 from __future__ import annotations
 
-import json
 import pathlib
 from dataclasses import dataclass
 
 import numpy as np
 
+from eosquality._files import read_json, save_arrays, write_json
+from eosquality._layout import PHYSCHEM_ARRAYS_FILE as ARRAYS_FILE
+from eosquality._layout import PHYSCHEM_STATE_FILE as STATE_FILE
 from eosquality.scores._base import require_file
 from eosquality.scores._training_helpers import K_NEIGHBORS
 
@@ -80,8 +82,6 @@ from eosquality.scores._training_helpers import K_NEIGHBORS
 PAIR_MEDIAN = 18.70
 # Scaled descriptor values are clipped to [-CLIP, CLIP] (see the module docstring).
 CLIP = 10.0
-STATE_FILE = "physchem_domain.json"
-ARRAYS_FILE = "physchem_domain.npz"
 
 
 @dataclass
@@ -255,25 +255,20 @@ class PhyschemDomain:
             Destination (created if missing).
         """
         folder.mkdir(parents=True, exist_ok=True)
-        np.savez(
+        save_arrays(
             folder / ARRAYS_FILE,
-            median=self.median,
-            mean=self.mean,
-            scale=self.scale,
-            train=self.train,
-            sorted_distances=self.sorted_distances,
+            {
+                "median": self.median,
+                "mean": self.mean,
+                "scale": self.scale,
+                "train": self.train,
+                "sorted_distances": self.sorted_distances,
+            },
         )
-        with open(folder / STATE_FILE, "w") as f:
-            json.dump(
-                {
-                    "k": self.k,
-                    "n_train": self.n_train,
-                    "clip": self.clip,
-                    "pair_median": self.pair_median,
-                },
-                f,
-                indent=2,
-            )
+        write_json(
+            folder / STATE_FILE,
+            {"k": self.k, "clip": self.clip, "pair_median": self.pair_median},
+        )
 
     @classmethod
     def load(cls, folder: pathlib.Path) -> PhyschemDomain:
@@ -288,8 +283,7 @@ class PhyschemDomain:
         -------
         PhyschemDomain
         """
-        with open(require_file(folder / STATE_FILE, "training_physchem")) as f:
-            state = json.load(f)
+        state = read_json(require_file(folder / STATE_FILE, "training_physchem"))
         with np.load(require_file(folder / ARRAYS_FILE, "training_physchem")) as arrays:
             return cls(
                 median=arrays["median"],

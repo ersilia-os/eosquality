@@ -27,7 +27,8 @@
 #     data/indices/<ref-library>/ (`eosvc download --path data/libraries/`,
 #     `eosvc download --path data/indices/`)
 #
-# Nothing is uploaded. All progress goes to stderr; stdout prints only the
+# The fit log is not part of the zip (it names local paths). Nothing is
+# uploaded. All progress goes to stderr; stdout prints only the
 # final zip path.
 
 set -euo pipefail
@@ -103,7 +104,12 @@ ZIP="$OUTDIR/${SNAPSHOT}_quality.zip"
 
 log "[4/4] compressing → ${ZIP} …"
 rm -f "$ZIP"                       # overwrite on re-run (zip would otherwise append)
-( cd "$WORK" && zip -r -q "$ZIP" "$SNAPSHOT" )
+# A pre-fit on the canonical library records its identity, never a local path.
+grep -q '"library_path": ""' "$ARTIFACTS/reference_mode/shared/metadata.json" \
+    || die "the artifacts record a local library path; fit on the canonical library"
+# Same fit, same zip: fixed file times, sorted entries, no extra attributes.
+find "$ARTIFACTS" -exec touch -t 198001010000 {} +
+( cd "$WORK" && find "$SNAPSHOT" -type f | LC_ALL=C sort | TZ=UTC zip -X -q "$ZIP" -@ )
 
 log "done. To publish: eosvc upload --path output/${REF_BASENAME}/${SNAPSHOT}_quality.zip"
 printf '%s\n' "$ZIP"

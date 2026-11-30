@@ -43,6 +43,7 @@ from typing import Any
 
 import numpy as np
 
+from eosquality._layout import COUNT_LUTS_FILE, DENSITY_HIST_FILE
 from eosquality.scores._base import require_file
 from eosquality.scores._helpers import _nan_aggregate
 from eosquality.scores._percentile_score import PercentileScore
@@ -52,8 +53,6 @@ _LUT_SIZE = 256
 _LUT_OFFSET = 128  # lut index = int8 + offset; the slot at index 0 is the NaN sentinel
 _N_BINS = 65536  # bins of the density histogram behind the percentile tables
 SUBFOLDER = "typicality"
-COUNT_LUTS_FILE = "count_luts.npy"
-DENSITY_HIST_FILE = "density_hist.npy"
 
 
 class Typicality(PercentileScore):

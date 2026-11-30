@@ -111,7 +111,10 @@ def staged_log(final_path: pathlib.Path):
         ok = True
     finally:
         if ok and final_path.parent.is_dir():
-            with open(final_path, "a") as out, open(tmp) as src:
+            with (
+                open(final_path, "a", encoding="utf-8") as out,
+                open(tmp, encoding="utf-8") as src,
+            ):
                 shutil.copyfileobj(src, out)
             os.remove(tmp)
         else:
