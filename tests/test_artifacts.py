@@ -63,7 +63,7 @@ def test_the_package_holds_only_what_a_run_reads(saved):
     _, package = saved
     members = package_members(package)
     names = {m.rsplit("/", 1)[-1] for m in members}
-    assert _layout.INDEX_KNN_FILE not in names
+    assert "knn_distances.npy" not in names
     assert not [n for n in names if n.endswith(".log")]
     assert names.isdisjoint({"smiles.csv", "all_smiles.txt", "arrays.npz"})
     with zipfile.ZipFile(package) as archive:

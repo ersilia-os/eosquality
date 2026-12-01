@@ -28,7 +28,6 @@ from eosquality.utils.console._core import (
     echo,
     enable,
     enabled,
-    rule,
     set_active_color,
     success,
 )
@@ -48,7 +47,6 @@ from eosquality.utils.console.fmt import (
     path,
     plain,
     plural,
-    resources,
 )
 from eosquality.utils.console.steps import Steps, section
 
@@ -70,8 +68,6 @@ __all__ = [
     "plain",
     "plural",
     "progress",
-    "resources",
-    "rule",
     "section",
     "set_active_color",
     "share_summary",

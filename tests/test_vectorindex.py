@@ -17,7 +17,6 @@ def test_build_writes_the_index_folder(built):
     _, folder = built
     assert sorted(p.name for p in folder.iterdir()) == [
         "index.json",
-        "knn_distances.npy",
         "vector_index.h5",
     ]
 
@@ -26,10 +25,15 @@ def test_load_gives_the_same_index(built, smiles):
     vi, folder = built
     loaded = VectorIndex.load(folder)
     assert loaded.smiles == vi.smiles == smiles[:100]
-    np.testing.assert_array_equal(
-        loaded.self_knn_distances(3), vi.self_knn_distances(5)[:, :3]
-    )
     assert loaded.index_dir == folder
+    assert loaded.fingerprint_settings == vi.fingerprint_settings
+    for got, expected in zip(
+        loaded.query(smiles[:8], 3), vi.query(smiles[:8], 3), strict=True
+    ):
+        np.testing.assert_array_equal(got, expected)
+    # The self-kNN distances serve the fit only: a loaded index has none.
+    with pytest.raises(RuntimeError, match="no self-kNN distances"):
+        loaded.self_knn_distances(3)
 
 
 def test_self_knn_distances_leave_the_molecule_itself_out(built, smiles):

@@ -40,7 +40,6 @@ INDICES_DIR = "indices"
 # training_mode/training_sets/indices/<set>/
 INDEX_FILE = "vector_index.h5"
 INDEX_HEADER_FILE = "index.json"  # fingerprint settings, RDKit version, SMILES
-INDEX_KNN_FILE = "knn_distances.npy"  # fit-time only, never saved in artifacts
 
 # training_mode/<training score>/
 LOO_FILE = "loo_mean_distances.npz"
