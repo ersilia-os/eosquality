@@ -1,8 +1,8 @@
 """``eosquality setup`` — fetch the canonical reference library into the local cache.
 
-This is the **only** code path in eosquality that hits the network. It writes
-the library folder to ``~/.eosquality/indices/``. ``fit`` and the resolve
-helpers are local-only. No-op if a valid cached copy
+It writes the library folder to ``~/.eosquality/indices/``. ``fit``, ``run``
+and the resolve helpers are local-only: the network is used only here and by
+``catalog`` and ``fetch`` (the store of pre-fitted models). No-op if a valid cached copy
 already exists (use ``--force`` to fetch again). Honours
 ``EOSQUALITY_REFERENCE_BASE_URL`` (staging bucket override).
 """
@@ -25,7 +25,7 @@ from eosquality.utils import console
     "setup",
     help=(
         "Set up eosquality: fetch the reference library for this release into "
-        "~/.eosquality/. The only command that uses the network; a no-op if a "
+        "~/.eosquality/. Uses the network; a no-op if a "
         "valid cached copy exists. Honours EOSQUALITY_REFERENCE_BASE_URL."
     ),
     short_help="Fetch the canonical reference library into the local cache.",

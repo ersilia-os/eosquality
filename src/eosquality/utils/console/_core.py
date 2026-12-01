@@ -20,6 +20,8 @@ STEP_COLORS = {
     "run": "blue",
     "build": "cyan",
     "setup": "bright_cyan",
+    "catalog": "magenta",
+    "fetch": "bright_magenta",
 }
 
 _ICONS = {

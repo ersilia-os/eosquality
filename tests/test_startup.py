@@ -18,6 +18,10 @@ def test_cli_start_up_is_light():
     assert _loaded_heavy("import eosquality.cli") == []
 
 
+def test_reading_the_store_is_light():
+    assert _loaded_heavy("import eosquality.store") == []
+
+
 def test_package_import_is_light_until_a_class_is_used():
     assert _loaded_heavy("import eosquality") == []
     assert _loaded_heavy("import eosquality", ("loguru", "rich", "numpy")) == []

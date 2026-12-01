@@ -69,6 +69,22 @@ eq = ErsiliaQuality.load("eos4e40_v1_domain.zip")
 - `reference_typicality_`, `reference_extremity_`.
 - `schema_`, `metadata_`, `shared_` (reference modality only).
 
+## Pre-fitted models
+
+```python
+import eosquality
+
+eosquality.catalog()                              # a DataFrame, one row per stored file
+path = eosquality.fetch("eos4e40")                # the highest version, into the current folder
+path = eosquality.fetch("eos4e40", "models/", version="v1")
+eq = eosquality.ErsiliaQuality.load(path)
+```
+
+- `catalog()` lists the [pre-fitted store](reference-library.md#pre-fitted-store) for the reference library of the installed release. Columns: `eos_id`, `version`, `eosquality_version` (the version the model was fitted with, read from the file's manifest; missing if it could not be read), `size` (bytes), `modified` (upload time, UTC) and `url`, sorted by model and then version.
+- `fetch(model, output_dir=".", *, version=None, force=False)` downloads one file and returns its path, `<output_dir>/<eos_id>_<vN>_domain.zip`. `model` is an identifier (the highest version in the store) or an identifier with its version (`"eos4e40_v1"`); `version=` is the other way to give it. A file already there with the stored size is not downloaded again; `force=True` replaces it.
+
+Both read the public bucket over plain HTTPS and raise `eosquality.store.StoreError` when the store cannot be read, has no such model or version, or the download fails.
+
 ## `RunResult`
 
 `RunResult` has four fields: `scores`, `metadata`, `training_details` and `reference_details`.

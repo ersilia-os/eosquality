@@ -73,6 +73,69 @@ def set_verbosity(verbose: bool) -> None:
     logger.set_verbosity(verbose)
 
 
+def catalog():
+    """The pre-fitted Ersilia Model Hub models available in the public store.
+
+    The store is read over plain HTTPS, for the reference library of this
+    release. Download a model with :func:`fetch`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per stored file, sorted by model then version: ``eos_id``,
+        ``version``, ``eosquality_version`` (the version the model was fitted
+        with, from the file's manifest), ``size`` (bytes), ``modified``
+        (upload time, UTC) and ``url``.
+
+    Raises
+    ------
+    eosquality.store.StoreError
+        If the store cannot be read.
+    """
+    import pandas as pd
+
+    from eosquality.store import list_models
+
+    columns = ["eos_id", "version", "eosquality_version", "size", "modified", "url"]
+    table = pd.DataFrame(
+        [[getattr(entry, c) for c in columns] for entry in list_models(manifests=True)],
+        columns=columns,
+    )
+    table["size"] = table["size"].astype("int64")
+    table["modified"] = pd.to_datetime(table["modified"], utc=True)
+    return table
+
+
+def fetch(model: str, output_dir=".", *, version: str | None = None, force=False):
+    """Download a pre-fitted model's artifacts file from the public store.
+
+    Parameters
+    ----------
+    model : str
+        ``"eos4e40"`` (its highest version in the store) or ``"eos4e40_v1"``.
+    output_dir : str or os.PathLike, optional
+        Folder to write into (created if missing); default the current one.
+    version : str, optional
+        The version, as an alternative to naming it in ``model``.
+    force : bool, optional
+        Download again, replacing a file already there.
+
+    Returns
+    -------
+    pathlib.Path
+        The ``<eos_id>_<vN>_domain.zip`` file, ready for
+        ``ErsiliaQuality.load``.
+
+    Raises
+    ------
+    eosquality.store.StoreError
+        If the store has no such model or version, or the download fails.
+    """
+    from eosquality.store import fetch_model
+
+    return fetch_model(model, output_dir, version=version, force=force)
+
+
 def set_log_level(level: str) -> None:
     """Set the package log level (e.g. ``"INFO"`` to see progress messages).
 
@@ -95,6 +158,8 @@ __all__ = [
     "ReferenceMatch",
     "PercentileRunResult",
     "ReferenceMatchRunResult",
+    "catalog",
+    "fetch",
     "set_log_level",
     "set_verbosity",
 ]
