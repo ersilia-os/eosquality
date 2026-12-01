@@ -13,18 +13,8 @@ from __future__ import annotations
 import pathlib
 import shutil
 import tempfile
-import urllib.error
-import urllib.request
 
-from rich.progress import (
-    BarColumn,
-    DownloadColumn,
-    Progress,
-    SpinnerColumn,
-    TextColumn,
-    TimeRemainingColumn,
-    TransferSpeedColumn,
-)
+from rich.progress import Progress
 
 from eosquality.library._layout import CACHE_FILES, METADATA_FILE, REQUIRED_FILES
 from eosquality.library.identity import (  # re-exported: its historical home
@@ -32,13 +22,10 @@ from eosquality.library.identity import (  # re-exported: its historical home
     read_library_name,
 )
 from eosquality.utils import console
-
-_CHUNK_BYTES = 256 * 1024
-# Per-socket-operation timeout; a stalled connection fails instead of hanging.
-_TIMEOUT_SECONDS = 60
+from eosquality.utils.remote import RemoteError, download_file, download_progress
 
 
-class LibraryDownloadError(RuntimeError):
+class LibraryDownloadError(RemoteError):
     """Raised when the reference library cannot be fetched or verified."""
 
 
@@ -96,16 +83,7 @@ def ensure_library_downloaded(
 def _fetch_verified(url: str, tmp_dir: pathlib.Path, expected_library_id: str) -> int:
     """Download every library file into ``tmp_dir``; check the library identity."""
     total = 0
-    with Progress(
-        SpinnerColumn(),
-        TextColumn("[bold cyan]{task.fields[filename]}[/]"),
-        BarColumn(bar_width=None),
-        DownloadColumn(),
-        TransferSpeedColumn(),
-        TimeRemainingColumn(),
-        console=console.console,
-        transient=True,
-    ) as progress:
+    with download_progress() as progress:
         for filename in (*REQUIRED_FILES, *CACHE_FILES):
             total += _download_one(f"{url}/{filename}", tmp_dir / filename, progress)
     fetched_id = read_library_name(tmp_dir / METADATA_FILE)
@@ -119,34 +97,11 @@ def _fetch_verified(url: str, tmp_dir: pathlib.Path, expected_library_id: str) -
 
 
 def _download_one(src: str, dst: pathlib.Path, progress: Progress) -> int:
-    """Stream one file to ``dst``; return the bytes written."""
-    try:
-        response = urllib.request.urlopen(src, timeout=_TIMEOUT_SECONDS)
-    except urllib.error.HTTPError as exc:
-        raise LibraryDownloadError(
-            f"HTTP {exc.code} fetching {src}: {exc.reason}"
-        ) from exc
-    except urllib.error.URLError as exc:
-        raise LibraryDownloadError(
-            f"Network error fetching {src}: {exc.reason}. Check your connection, "
-            "or set EOSQUALITY_REFERENCE_LIBRARY_PATH to a pre-downloaded folder."
-        ) from exc
-    length = response.headers.get("Content-Length")
-    task = progress.add_task(
-        "download",
-        total=int(length) if length and length.isdigit() else None,
-        filename=dst.name,
+    """Stream one library file to ``dst``; return the bytes written."""
+    return download_file(
+        src,
+        dst,
+        progress,
+        error=LibraryDownloadError,
+        hint="set EOSQUALITY_REFERENCE_LIBRARY_PATH to a pre-downloaded folder",
     )
-    written = 0
-    with response, open(dst, "wb") as out:
-        while chunk := response.read(_CHUNK_BYTES):
-            out.write(chunk)
-            written += len(chunk)
-            progress.update(task, advance=len(chunk))
-    # A connection closed early ends the read loop without an error.
-    if length and length.isdigit() and written != int(length):
-        raise LibraryDownloadError(
-            f"Incomplete download of {src}: {written:,} of {int(length):,} bytes. "
-            "Run the command again."
-        )
-    return written

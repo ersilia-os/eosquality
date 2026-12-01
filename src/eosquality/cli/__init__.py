@@ -4,6 +4,8 @@ Each subcommand lives in its own module under this package:
 
 - :mod:`eosquality.cli.build` defines ``build``.
 - :mod:`eosquality.cli.setup` defines ``setup``.
+- :mod:`eosquality.cli.catalog` defines ``catalog``.
+- :mod:`eosquality.cli.fetch` defines ``fetch``.
 - :mod:`eosquality.cli.fit` defines ``fit``.
 - :mod:`eosquality.cli.run` defines ``run``.
 
@@ -25,6 +27,12 @@ Fetch the library explicitly (useful for CI or airgapped setups)::
 
     eosquality setup [--force]
 
+Many Ersilia Model Hub models are already fitted. List them and download one,
+instead of fitting it::
+
+    eosquality catalog
+    eosquality fetch eos4e40 [-o DIR]
+
 For maintainers / advanced use
 ------------------------------
 ``eosquality build`` prepares a reference-library folder (the SMILES, a
@@ -40,6 +48,8 @@ build a non-canonical library for internal testing and fit against it::
 import click
 
 from eosquality.cli.build import build
+from eosquality.cli.catalog import catalog
+from eosquality.cli.fetch import fetch
 from eosquality.cli.fit import fit
 from eosquality.cli.run import run
 from eosquality.cli.setup import setup
@@ -104,8 +114,11 @@ def cli() -> None:
     """Every subcommand prints curated progress (``-v`` adds DEBUG logs)."""
 
 
-# In workflow order: setup once, then fit per model, then run per query set.
+# In workflow order: setup once, then a model's artifacts (fetched from the
+# store, or fitted), then run per query set.
 cli.add_command(setup)
+cli.add_command(catalog)
+cli.add_command(fetch)
 cli.add_command(fit)
 cli.add_command(run)
 cli.add_command(build)

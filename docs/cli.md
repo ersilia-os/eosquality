@@ -8,6 +8,8 @@ eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip # once per m
 eosquality run -i query_eos4e40_v1.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 ```
 
+Many Ersilia Model Hub models are already fitted. For those, `eosquality catalog` and `eosquality fetch` replace the `fit` step.
+
 **Names carry the model.** There is no `--eos-id` or `--version` flag. The model id and version are read from the names of the files and folders, which must follow the eosframes rule `[prefix_]<eos_id>_<version>`, e.g. `reference_eos4e40_v1.csv`, `training_eos4e40_v1/`, `quality_eos4e40_v1.csv`. The artifacts are one file with the ending `_domain.zip` after that name: `eos4e40_v1_domain.zip`. The prefix is free; `<eos_id>` is `eos` + a digit + three characters, `<version>` is `v` + a number. Within a command every such name must give the same model, and `run` also checks it against the model the artifacts were fitted for. The query of `run` (`-i`) is exempt: it can have any name. Anything else stops with an error, for example:
 
 ```
@@ -54,12 +56,41 @@ eosquality fit -r reference_eos4e40_v1.csv -a eos4e40_v1_domain.zip --exclude re
 
 Sets eosquality up: fetches the canonical reference library folder (SMILES, metadata, match keys and the physchem descriptor cache, about 1.3 GB) from the public S3 bucket into `~/.eosquality/indices/<library>/`.
 
-This is the only command that uses the network. If a valid cached copy already exists, nothing is fetched. `EOSQUALITY_REFERENCE_BASE_URL` overrides the S3 source.
+`fit` and `run` never use the network; only `setup`, `catalog` and `fetch` do. If a valid cached copy already exists, nothing is fetched. `EOSQUALITY_REFERENCE_BASE_URL` overrides the S3 source.
 
 | flag | default | |
 |---|---|---|
 | `--force`, `-f` | off | fetch again even if cached |
 | `--verbose`, `-v` | off | |
+
+## `eosquality catalog`
+
+Lists the pre-fitted models in the [public store](reference-library.md#pre-fitted-store), for the reference library of the installed release: one row per file, with the model, its version, the eosquality version it was fitted with, the file size and the upload date. The fitting version comes from each file's manifest, read with a few small range requests; no file is downloaded.
+
+```bash
+eosquality catalog
+```
+
+The store is read over plain HTTPS; no eosvc or AWS credentials are needed. `EOSQUALITY_STORE_BASE_URL` overrides the source. The only flag is `--verbose`, `-v`.
+
+## `eosquality fetch`
+
+Downloads the artifacts file of one or more pre-fitted models, ready for `run -a`.
+
+```bash
+eosquality fetch eos4e40                 # the highest version in the store
+eosquality fetch eos4e40_v1 eos42ez -o models/
+```
+
+A model is named by its identifier, which takes the highest version the store has, or by identifier and version (`eos4e40_v1`). Every name is checked against the store before anything is downloaded. Each file is written as `<eos_id>_<vN>_domain.zip`, under a temporary name until it is complete and checked to be that model's file, so a failed download leaves nothing behind. A file already there with the stored size is kept and reported as `already there`; a different file of that name is an error unless `--force` is given.
+
+| flag | default | |
+|---|---|---|
+| `--output`, `-o` | `.` | folder to write into, created if missing |
+| `--force`, `-f` | off | download again, replacing a file already there |
+| `--verbose`, `-v` | off | |
+
+`fetch` does not check that the installed package can read the file: `run` does, and refuses artifacts of another format (see [artifact compatibility](reference-library.md#artifact-compatibility)).
 
 ## `eosquality fit`
 

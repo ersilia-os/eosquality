@@ -68,14 +68,15 @@ output/
 
 `output/<library>/<eos_id>_<vN>_domain.zip` is the pre-fitted quantifier of one Ersilia Model Hub model: one folder per reference library and one file per model version, as in the [eosframes](https://github.com/ersilia-os/eosframes) store of transformers (`<eos_id>_<vN>_transformer.json`). The file is exactly what `fit` writes and `run` reads: there is no separate packaging step. Every file has both the reference and the training scores: the store holds only models whose training sets are known.
 
-**Use.** Download one file and pass it to `run`:
+**Use.** List the store, download one file and pass it to `run`:
 
 ```bash
-curl -O https://eosvc-public.s3.eu-central-1.amazonaws.com/eosquality/output/ersilia_reference_library_v0/eos4e40_v1_domain.zip
+eosquality catalog
+eosquality fetch eos4e40
 eosquality run -i query.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 ```
 
-Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the file against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
+`catalog` and `fetch` read the public bucket over plain HTTPS (`https://eosvc-public.s3.amazonaws.com/eosquality/output/<library>/`), without eosvc or credentials; from Python they are `eosquality.catalog()` and `eosquality.fetch()`. Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the file against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
 
 **Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` downloads the model's training sets and its predictions on the library, and fits them straight into the store file. The training sets come from the model's own eosvc storage, `model/framework/fit/training_data/<output column>.csv` (no clone of the model repository is needed, and no credentials for a public model); the predictions come from [Isaura](https://github.com/ersilia-os/isaura) and are kept in `data/reference/<eos_id>_<vN>.csv` (local, not in git), so a model whose file is already there is not downloaded again. Both downloads are the functions of `scripts/_fetch.sh`. A model with no stored training sets is refused: the store has no reference-only fits. `TRAINING_DIR=<folder>` uses a local folder of column files instead, and `FIT_ACCESS=private` reads a private model's storage. The stored training sets have no version: they are those of the model as it is stored now. The script uses the library wherever `eosquality` finds it (after `eosquality setup`, or in `./data/indices/`), needs the local Isaura engine running (`isaura engine --start`) when it has to download predictions, and keeps only the zip (the fit log is deleted). It then uploads that one file to the store with `eosvc upload`, replacing the file stored for that model and version; this needs AWS credentials that can write to the bucket. `UPLOAD=0` fits without uploading.
 
