@@ -1,6 +1,6 @@
 # Project status
 
-**Status:** package `0.3.2`, library `ersilia_reference_library_v0` (1,355,109 molecules), artifact format 14, training format 17. The project is a work in progress. Typicality and extremity are functional and calibrated, and the reference and training match flags are exact lookups.
+**Status:** package `0.4.0`, library `ersilia_reference_library_v0` (1,355,109 molecules), artifact format 15, training format 18. The project is a work in progress. Typicality and extremity are functional and calibrated, and the reference and training match flags are exact lookups.
 
 ## Example results
 
