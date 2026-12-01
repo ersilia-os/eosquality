@@ -24,12 +24,13 @@ SCHEMA_FILE = "schema.json"
 SCALER_FILE = "scaler.json"
 METADATA_FILE = "metadata.json"
 SELECTED_COLUMNS_FILE = "selected_columns.json"
+# The scaled reference on its 16-bit grid, one array per selected column.
+REFERENCE_SCALED_FILE = "reference_scaled.npz"
 
 # reference_mode/typicality/ and reference_mode/extremity/
-SELF_AGGREGATES_FILE = "reference_self_aggregates.npy"
 COUNT_LUTS_FILE = "count_luts.npy"
 DENSITY_HIST_FILE = "density_hist.npy"
-COLUMN_TABLES_FILE = "column_tables.npz"
+LEVEL_COUNTS_FILE = "level_counts.npy"
 
 # training_mode/training_sets/
 TRAINING_SETS_DIR = "training_sets"

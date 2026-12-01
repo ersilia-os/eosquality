@@ -13,10 +13,10 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from eosquality import _artifacts, _reference_modality, _training_modality
+from eosquality._columns import is_subset, resolve_columns
 from eosquality._registry import (
     ALL_SCORES,
     DEFAULT_MAX_FEATURES,
@@ -26,6 +26,7 @@ from eosquality._registry import (
     TRAINING_ORDER,
     split_exclude,
 )
+from eosquality._run_report import score_table, warn_invalid_smiles
 from eosquality.exceptions import (
     NotFittedError,
     SchemaError,
@@ -126,8 +127,8 @@ class ErsiliaQuality:
             Scores not to fit, by public name (``ALL_SCORES``), e.g.
             ``["ref_match"]``.
         max_features : int, optional
-            Cap on the output columns used by both modalities; ``None``
-            disables it.
+            Cap on the output columns used by both modalities; none by
+            default (``None``).
         library : str or pathlib.Path, optional
             Reference library folder (default: the resolved canonical
             library). For tests and custom libraries.
@@ -174,7 +175,9 @@ class ErsiliaQuality:
         self._log_fit_done(t_start)
         return self
 
-    def run(self, query: pd.DataFrame) -> RunResult:
+    def run(
+        self, query: pd.DataFrame, *, columns: list[str] | None = None
+    ) -> RunResult:
         """Score query samples with every fitted score.
 
         Validates and scales the query once and passes it to each
@@ -186,6 +189,9 @@ class ErsiliaQuality:
             DataFrame with the same numeric columns as the reference,
             plus an ``'input'`` SMILES column (``'smiles'`` is accepted as an
             alias) if the match scores or a training score was fit.
+        columns:
+            Fitted output columns (:attr:`columns_`) to combine into each
+            score; all by default. The query still needs every column.
 
         Returns
         -------
@@ -193,6 +199,8 @@ class ErsiliaQuality:
             See :class:`RunResult` for the column layout and metadata keys.
         """
         self._check_fitted()
+        fitted = self.columns_
+        combine = resolve_columns(columns, fitted)
         t_start = time.perf_counter()
         components = self._components()
         training_components = self._training_components()
@@ -213,23 +221,25 @@ class ErsiliaQuality:
                 "SMILES strings."
             )
 
+        logger.info(f"run | combining {len(combine)} of {len(fitted)} columns")
+        subset = combine if is_subset(combine, fitted) else None
         columns: dict[str, pd.Series] = {}
-        metadata: dict[str, Any] = {}
+        metadata: dict[str, Any] = {"columns": combine}
         reference_details = None
         features = None  # standardised once, for the match and training scores
         if needs_input_col:
             features = QueryFeatures.from_frame(query)
-            _warn_invalid_smiles(query, features)
+            warn_invalid_smiles(query, features)
         if self._shared is not None:
             reference_details = _reference_modality.run_reference(
-                self._shared, query, components, columns, metadata, features
+                self._shared, query, components, columns, metadata, features, subset
             )
         training_details = _training_modality.run_training(
-            training_components, query, columns, metadata, features
+            training_components, query, columns, metadata, features, subset
         )
 
         scores_df = pd.DataFrame(columns, index=list(query.index))
-        _score_table(scores_df)
+        score_table(scores_df)
         means = " · ".join(
             f"{c}={scores_df[c].mean():.3f}"
             for c in scores_df.columns
@@ -354,6 +364,22 @@ class ErsiliaQuality:
         return self._training.eos_id, self._training.version
 
     @property
+    def columns_(self) -> list[str]:
+        """Output columns the scores were fitted on, which a run combines.
+
+        Returns
+        -------
+        list of str
+            The selected columns of the reference modality, or, in a
+            training-only fit, the columns with a training set.
+        """
+        self._check_fitted()
+        if self._shared is not None:
+            return list(self._shared.selected_columns)
+        assert self._training is not None
+        return self._training.column_names
+
+    @property
     def scores_(self) -> list[str]:
         """Fitted scores, by public name, in output order.
 
@@ -462,54 +488,6 @@ class ErsiliaQuality:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _warn_invalid_smiles(query: pd.DataFrame, features: QueryFeatures) -> None:
-    """Warn once, naming the rows, when query SMILES are missing or unparsable.
-
-    Parameters
-    ----------
-    query : pandas.DataFrame
-        The query, with its ``input`` column.
-    features : QueryFeatures
-        The standardised query; ``rows`` are the positions that parsed.
-    """
-    n_bad = features.n_rows - len(features.smiles)
-    if not n_bad:
-        return
-    bad = np.setdiff1d(np.arange(features.n_rows), features.rows)
-    labels = query["key"] if "key" in query.columns else pd.Series(query.index)
-    shown = ", ".join(str(labels.iloc[i]) for i in bad[:5])
-    logger.warning(
-        f"{n_bad:,} query row(s) have a missing or unparsable SMILES "
-        f"({shown}{', …' if n_bad > 5 else ''}); their structure-based scores "
-        "(match flags and training scores) are NaN."
-    )
-
-
-def _score_table(scores: pd.DataFrame) -> None:
-    """Print the distribution of each calibrated score (curated output only)."""
-    names = [
-        c
-        for c in scores.columns
-        if pd.api.types.is_numeric_dtype(scores[c])
-        and not pd.api.types.is_bool_dtype(scores[c])
-        and not c.endswith(("_raw", "_log"))
-    ]
-    console.table(
-        ("score", "mean", "median", "min", "max"),
-        [
-            (
-                c,
-                *(
-                    f"{getattr(scores[c].astype(float), f)():.3f}"
-                    for f in ("mean", "median", "min", "max")
-                ),
-            )
-            for c in names
-        ],
-        title="Score summary",
-    )
 
 
 def _validate_fit_args(

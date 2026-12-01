@@ -46,8 +46,8 @@ import numpy as np
 from eosquality._files import save_array
 from eosquality._layout import COUNT_LUTS_FILE, DENSITY_HIST_FILE
 from eosquality.scores._base import require_file
-from eosquality.scores._calibration import q66
-from eosquality.scores._percentile_score import PercentileScore
+from eosquality.scores._calibration import percentile_tables, q66
+from eosquality.scores._percentile_score import PercentileScore, take_columns
 
 _INT8_MAX_VAL = 127
 _LUT_SIZE = 256
@@ -81,13 +81,15 @@ class Typicality(PercentileScore):
         self._density_hist: np.ndarray | None = None  # (65536, n_features)
         self._pct_tables: np.ndarray | None = None  # (65536, n_features), derived
 
-    def _per_feature(self, scaled: np.ndarray) -> np.ndarray:
+    def _per_feature(self, scaled: np.ndarray, idx=None) -> np.ndarray:
         assert self._count_luts is not None
-        return _densities(scaled, self._count_luts)
+        return _densities(scaled, take_columns(self._count_luts, idx))
 
-    def _percentiles(self, scaled: np.ndarray, per_feature: np.ndarray) -> np.ndarray:
+    def _percentiles(
+        self, scaled: np.ndarray, per_feature: np.ndarray, idx=None
+    ) -> np.ndarray:
         assert self._pct_tables is not None
-        return lookup_percentiles(per_feature, self._pct_tables)
+        return lookup_percentiles(per_feature, take_columns(self._pct_tables, idx))
 
     def _fit_columns(self, scaled: np.ndarray, columns: list[str]) -> None:
         self._count_luts = fit_typicality_luts(scaled)
@@ -268,31 +270,6 @@ def density_histograms(
         valid = np.isfinite(density[:, 0])
         hist[:, j] = np.bincount(_density_bin(density[valid, 0]), minlength=_N_BINS)
     return hist
-
-
-def percentile_tables(density_hist: np.ndarray) -> np.ndarray:
-    """Mid-rank percentile of each density bin among the reference's densities.
-
-    The share of reference values whose density is in a lower bin plus half
-    the share in the same bin, as in
-    :func:`~eosquality.scores._calibration._cdf_score`: the densest values score
-    near 1, rare ones near 0. A column with no counted value gives NaN.
-
-    Parameters
-    ----------
-    density_hist : numpy.ndarray
-        ``(65536, n_features)`` counts, as returned by :func:`density_histograms`.
-
-    Returns
-    -------
-    numpy.ndarray
-        ``(65536, n_features)`` percentiles in ``(0, 1]``.
-    """
-    counts = np.asarray(density_hist, dtype=np.float64)
-    n = counts.sum(axis=0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        mid = (np.cumsum(counts, axis=0) - 0.5 * counts) / n
-        return np.where(n > 0, np.clip(mid, 0.5 / n, 1.0), np.nan)
 
 
 def lookup_percentiles(per_feature: np.ndarray, pct_tables: np.ndarray) -> np.ndarray:

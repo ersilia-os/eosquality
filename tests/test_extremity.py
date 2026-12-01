@@ -32,16 +32,21 @@ def test_raw_is_the_q66_of_the_per_column_values(fitted, query):
     assert (finite >= 0).all() and (finite <= 1).all()
 
 
-def test_percentile_is_looked_up_on_the_columns_own_table(fitted, query):
+def test_percentile_is_looked_up_on_the_columns_own_levels(fitted, reference, query):
+    """A value's percentile is its mid-rank among the reference's values of the column."""
+    from eosquality.scores._inputs import _make_query_repr
+    from eosquality.scores.extremity import per_feature_extremity
+    from eosquality.shared.levels import snap
+
     result = fitted.extremity.run(query)
     name = fitted.shared_.selected_columns[0]
-    table = fitted.extremity.column_tables_[name]
-    expected = _cdf_score(
-        result.per_feature[name].to_numpy().astype(np.float32),
-        table,
+    scaled = snap(_make_query_repr(fitted.shared_, reference))[:, 0]
+    table = np.sort(per_feature_extremity(scaled[np.isfinite(scaled)]))
+    np.testing.assert_allclose(
+        result.per_feature_pct[name],
+        _cdf_score(result.per_feature[name].to_numpy(), table),
     )
-    np.testing.assert_allclose(result.per_feature_pct[name], expected)
-    assert table.dtype == np.float32 and (np.diff(table) >= 0).all()
+    assert fitted.extremity.pct_tables_.shape == (32768, 4)
 
 
 def test_sign_is_ignored():

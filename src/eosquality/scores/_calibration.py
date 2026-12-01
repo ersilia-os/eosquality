@@ -155,3 +155,28 @@ def q66(values: np.ndarray) -> np.ndarray:
         ``(n,)`` float.
     """
     return _row_nanquantile(values, AGGREGATE_QUANTILE)
+
+
+def percentile_tables(counts: np.ndarray) -> np.ndarray:
+    """Mid-rank percentile of each bin of per-column reference counts.
+
+    The share of reference values in a lower bin plus half the share in the
+    same bin, as in :func:`_cdf_score`: values in the highest bins score near
+    1. Typicality bins the reference's densities, extremity its levels. A
+    column with no counted value gives NaN.
+
+    Parameters
+    ----------
+    counts : numpy.ndarray
+        ``(n_bins, n_features)`` reference counts per bin, bins ascending.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``(n_bins, n_features)`` percentiles in ``(0, 1]``.
+    """
+    counts = np.asarray(counts, dtype=np.float64)
+    n = counts.sum(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mid = (np.cumsum(counts, axis=0) - 0.5 * counts) / n
+        return np.where(n > 0, np.clip(mid, 0.5 / n, 1.0), np.nan)

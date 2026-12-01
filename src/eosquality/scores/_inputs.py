@@ -13,6 +13,7 @@ import pandas as pd
 from eosquality.preprocess import PreprocessPipeline
 from eosquality.schema.infer import validate_against_schema
 from eosquality.shared.fit import fit_shared
+from eosquality.shared.levels import snap
 from eosquality.shared.state import SharedFitState
 
 
@@ -32,8 +33,14 @@ def _make_query_repr(shared: SharedFitState, df: pd.DataFrame) -> np.ndarray:
     Every score that needs a per-row representation in output space should
     use this helper instead of calling the pipeline directly, so feature
     selection is applied consistently at fit time and run time.
+
+    The values are moved to the 16-bit grid of :mod:`eosquality.shared.levels`,
+    as the reference's are at fit: a query equal to a reference molecule then
+    has exactly its values, hence its rank, also in a column with few
+    distinct values, where the smallest difference would put it beside the
+    reference molecules it is tied with.
     """
-    return shared.filter_features(_make_pipeline(shared).transform(df))
+    return snap(shared.filter_features(_make_pipeline(shared).transform(df)))
 
 
 def _reference_repr(shared: SharedFitState, reference: pd.DataFrame) -> np.ndarray:
@@ -42,7 +49,8 @@ def _reference_repr(shared: SharedFitState, reference: pd.DataFrame) -> np.ndarr
     Reuses ``shared.ref_repr`` (computed once by :func:`fit_shared`) when it
     is row-aligned with ``reference``; otherwise re-applies the pipeline.
     Avoids re-running the eosframes transform over the full reference in
-    every score's ``fit``.
+    every score's ``fit``. Either way the values are on the 16-bit grid of
+    :mod:`eosquality.shared.levels`, as the saved reference is.
     """
     ref_repr = shared.ref_repr
     if (

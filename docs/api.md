@@ -24,7 +24,7 @@ eq.fit(
     eos_id,              # required, e.g. "eos4e40"
     version="v1",
     exclude=(),          # score names not to fit, e.g. ["ref_match"]
-    max_features=100,    # cap on output columns, both modalities; None disables it
+    max_features=None,   # cap on output columns, both modalities; none by default
     library=None,        # custom reference-library folder (programmatic use and tests)
 ) -> ErsiliaQuality
 ```
@@ -41,10 +41,13 @@ eq.fit(
 ### `run`
 
 ```python
-result = eq.run(query)  # -> RunResult
+result = eq.run(query)                          # every fitted column
+result = eq.run(query, columns=["ames", "herg"])  # a subset of them
 ```
 
-`query` needs the reference's numeric columns when the reference modality was fit. It needs an `input` column (or `smiles`) when `ref_match` or the training modality was fit. For a training-only artifact, SMILES alone are enough (`key` is optional).
+Both return a `RunResult`. Every score is computed per output column and the columns are then combined into one value per molecule. `columns` chooses the fitted columns to combine (see `eq.columns_`); by default all of them are. An unknown, repeated or empty list is a `ValueError`. See [concepts.md](concepts.md#combining-the-output-columns) for what a subset changes.
+
+`query` needs the reference's numeric columns when the reference modality was fit, also when only some are combined. It needs an `input` column (or `smiles`) when `ref_match` or the training modality was fit. For a training-only artifact, SMILES alone are enough (`key` is optional).
 
 ### `save` / `load`
 
@@ -62,6 +65,7 @@ eq = ErsiliaQuality.load("eos4e40_v1_domain.zip")
 - `modalities_`: `["reference"]`, `["training"]` or both.
 - `model_`: `(eos_id, version)` the scores were fitted for.
 - `scores_`: the fitted scores by public name, in output order.
+- `columns_`: the fitted output columns, which `run` combines.
 - `reference_typicality_`, `reference_extremity_`.
 - `schema_`, `metadata_`, `shared_` (reference modality only).
 
@@ -89,16 +93,16 @@ The `ref_` columns come from the reference modality and the `trn_` columns from 
 
 ### `metadata`
 
-`metadata` is a dict. It holds `n_reference` (the size of the reference library) plus each score's own run metadata, with keys prefixed by the score name:
-- `ref_typicality_anchor`, `ref_extremity_anchor`: the score's mean over the reference library (about 0.5 by construction, the calibration check)
+`metadata` is a dict. It holds `n_reference` (the size of the reference library) and `columns` (the output columns the run combined, in fitted order), plus each score's own run metadata, with keys prefixed by the score name:
+- `ref_typicality_anchor`, `ref_extremity_anchor`: the score's mean over the reference library, for the combined columns (about 0.5 by construction, the calibration check)
 - `ref_match_n_molecules`, `ref_match_n_scaffolds` (distinct connectivity layers held by the library)
 - `trn_tanimoto_n_columns`, `trn_tanimoto_columns`, `trn_tanimoto_k`
 - `trn_physchem_columns`, `trn_physchem_k` (neighbours averaged per column)
-- `trn_match_n_molecules`, `trn_match_n_scaffolds` (distinct connectivity layers held)
+- `trn_match_n_molecules`, `trn_match_n_scaffolds` (distinct connectivity layers held by the training sets of the combined columns)
 
 ### `reference_details`
 
-`reference_details` is `None` unless typicality or extremity is fitted. Otherwise it is a DataFrame with one row per query: `key`, `input` (when the query has them) and, for each selected output column and each fitted score, `<column>_typicality_raw` (`count / max count`, interpolated between int8 levels) or `<column>_extremity_raw` (`min(|scaled|, 1)`), and the matching `_pct` (the percentile of that value among the reference library's values of the same column; higher = more typical or more extreme). The `ref_typicality_*` and `ref_extremity_*` columns of `scores` are the whole-model summaries of these.
+`reference_details` is `None` unless typicality or extremity is fitted. Otherwise it is a DataFrame with one row per query: `key`, `input` (when the query has them) and, for each combined output column and each fitted score, `<column>_typicality_raw` (`count / max count`, interpolated between int8 levels) or `<column>_extremity_raw` (`min(|scaled|, 1)`), and the matching `_pct` (the percentile of that value among the reference library's values of the same column; higher = more typical or more extreme). The `ref_typicality_*` and `ref_extremity_*` columns of `scores` are the whole-model summaries of these.
 
 ### `training_details`
 
@@ -135,7 +139,7 @@ Typicality.load("art/").run(query).score
 
 - **Names.** Components keep their short names (`eq.match`, `ReferenceMatch`, the `match/` artifacts folder); the `ref_` / `trn_` prefixes belong to the orchestrator's output columns, metadata keys and `exclude`.
 - **ReferenceMatch** needs a pre-fit `shared=` state (for example `ErsiliaQuality(...).shared_`) and a `library=` (`eosquality.library.reference.ReferenceLibrary`).
-- **Anchors.** `Typicality` and `Extremity` expose `anchor_`, their mean over the reference (about 0.5); the orchestrator's `reference_typicality_` and `reference_extremity_` return them.
+- **Anchors.** `Typicality` and `Extremity` expose `anchor_`, their mean over the reference with every fitted column combined (about 0.5); the orchestrator's `reference_typicality_` and `reference_extremity_` return them. They are computed from the scaled reference when first asked for, not at fit.
 - **Run results.** Typicality and extremity results have `score`, `score_raw`, `per_feature`, `per_feature_pct` and `metadata`; the match result has `match`, `scaffold` and `metadata`. The Series carry the public column names (`ref_typicality_pct`, `ref_match`), the same as the orchestrator's output columns.
 
 ## Parallelism

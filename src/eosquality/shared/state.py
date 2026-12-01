@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import pathlib
 from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from eosquality import _layout as layout
+from eosquality.exceptions import IncompatibleArtifactsError
 from eosquality.schema.models import Schema
 from eosquality.shared.metadata import FitMetadata
 
@@ -33,6 +36,13 @@ class SharedFitState:
     reference) is saved: no score reads them at run time, and
     :class:`~eosquality.quality.ErsiliaQuality` drops both once its scores are
     fitted (a later standalone score fit then re-scales the reference).
+
+    ``ref_levels`` is the same matrix on its 16-bit grid (see
+    :mod:`eosquality.shared.levels`), int16, ``(n_ref, n_selected)``. It is
+    kept after the fit and saved: typicality and extremity combine the output
+    columns at run time, and calibrating that needs the reference's
+    row-aligned values. A loaded state has ``levels_file`` instead and reads
+    the columns it is asked for (:meth:`reference_levels`).
     """
 
     schema: Schema
@@ -41,6 +51,41 @@ class SharedFitState:
     selected_columns: list[str] = field(default_factory=list)
     reference_ids: pd.Index | None = None
     ref_repr: np.ndarray | None = None
+    ref_levels: np.ndarray | None = None
+    levels_file: pathlib.Path | None = None
+
+    def reference_levels(self, columns: list[str]) -> np.ndarray:
+        """The scaled reference of some selected columns, as int16 levels.
+
+        Parameters
+        ----------
+        columns : list of str
+            Selected columns, in any order.
+
+        Returns
+        -------
+        numpy.ndarray
+            ``(n_ref, len(columns))`` int16; see
+            :func:`eosquality.shared.levels.dequantize`.
+
+        Raises
+        ------
+        IncompatibleArtifactsError
+            If the state has no scaled reference (it was not fitted or loaded
+            with one).
+        """
+        position = {name: j for j, name in enumerate(self.selected_columns)}
+        idx = [position[name] for name in columns]
+        if self.ref_levels is not None:
+            return self.ref_levels[:, idx]
+        if self.levels_file is None or not self.levels_file.is_file():
+            raise IncompatibleArtifactsError(
+                "The shared state has no scaled reference "
+                f"({layout.REFERENCE_SCALED_FILE}), which typicality and extremity "
+                "need to combine the output columns. Refit the model."
+            )
+        with np.load(self.levels_file) as npz:
+            return np.stack([npz[layout.set_key(j)] for j in idx], axis=1)
 
     def selected_indices(self) -> np.ndarray:
         """Map ``selected_columns`` back to positional indices in ``schema``.

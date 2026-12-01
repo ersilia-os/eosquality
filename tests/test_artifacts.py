@@ -108,7 +108,7 @@ def test_a_missing_score_folder_is_refused_not_skipped(saved, tmp_path):
 
 def test_a_truncated_or_altered_file_is_refused(saved, tmp_path):
     _, package = saved
-    table = f"reference_mode/typicality/{_layout.SELF_AGGREGATES_FILE}"
+    table = f"reference_mode/typicality/{_layout.DENSITY_HIST_FILE}"
 
     def shorten(folder):
         (folder / table).write_bytes((folder / table).read_bytes()[:-8])

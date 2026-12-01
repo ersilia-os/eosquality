@@ -148,8 +148,9 @@ def test_metadata_keys_are_stable(fitted, query):
     assert metadata["ref_match_n_molecules"] > 0
     assert metadata["ref_match_n_scaffolds"] > 0
     # No key repeats its own score name, and none is left unprefixed.
+    assert metadata["columns"] == fitted.columns_
     for key in metadata:
-        if key == "n_reference":
+        if key in ("n_reference", "columns"):
             continue
         assert key.startswith(("ref_", "trn_")), key
         score = "_".join(key.split("_")[:2])

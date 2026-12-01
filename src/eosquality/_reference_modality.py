@@ -98,8 +98,7 @@ def fit_reference(
                 extra = {"library": lib} if name in LIBRARY_USERS else {}
                 components[name] = cls().fit(reference, shared=shared, **extra)
                 st.summary = getattr(components[name], "fit_summary", None)
-                anchor = getattr(components[name], "anchor_", None)
-                logger.info(f"score {name!r} | fitted | reference={anchor}")
+                logger.info(f"score {name!r} | fitted")
         section.summary = f"{console.plural(len(requested), 'score')} fitted"
     # Only the fits read the scaled reference (about 1 GB for 100 columns).
     shared.ref_repr = None
@@ -131,6 +130,7 @@ def run_reference(
     columns: dict[str, pd.Series],
     metadata: dict[str, Any],
     features: QueryFeatures | None = None,
+    combine: list[str] | None = None,
 ) -> pd.DataFrame | None:
     """Run the reference-modality components, filling ``columns``/``metadata``.
 
@@ -148,12 +148,16 @@ def run_reference(
         Run metadata; filled in place.
     features : QueryFeatures, optional
         The query's SMILES features, shared with the training scores.
+    combine : list of str, optional
+        Fitted output columns that typicality and extremity combine; every
+        selected column by default.
 
     Returns
     -------
     pandas.DataFrame or None
-        The reference details table (per-column typicality and extremity, one
-        row per query), or None when neither is fitted.
+        The reference details table (per-column typicality and extremity of
+        the combined columns, one row per query), or None when neither is
+        fitted.
     """
     results: dict[str, Any] = {}
     steps = console.Steps(1 + len(components))
@@ -169,7 +173,9 @@ def run_reference(
         for name, component in components.items():
             column = score_name(name)
             with steps(f"Score: {column}") as st:
-                result = _run_component(name, component, query, query_repr, features)
+                result = _run_component(
+                    name, component, query, query_repr, features, combine
+                )
                 st.summary = (
                     console.share_summary(result.match)
                     if name == "match"
@@ -217,10 +223,10 @@ def _reference_details(query: pd.DataFrame, results: dict[str, Any]) -> pd.DataF
     return pd.DataFrame(parts)
 
 
-def _run_component(name, component, query, query_repr, features):
+def _run_component(name, component, query, query_repr, features, combine=None):
     """Run one reference component with the precomputed shared inputs."""
     if name in ("typicality", "extremity"):
-        return component.run(query, query_repr=query_repr)
+        return component.run(query, query_repr=query_repr, columns=combine)
     return component.run(query, features)
 
 

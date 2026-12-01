@@ -69,7 +69,7 @@ Typicality and extremity compare a query against the model's own predictions on 
 | **Training physchem** | `trn_physchem_pct`, `trn_physchem_raw` | The same question in physicochemical descriptor space. |
 | **Training match** | `trn_match`, `trn_scaffold` | Is the same structure, or the same Murcko scaffold, in a training set? 1 or 0. |
 
-The `_pct` columns are calibrated percentiles and the `_raw` columns the underlying values. `run --details` also writes the per-column values and the nearest training molecules.
+The `_pct` columns are calibrated percentiles and the `_raw` columns the underlying values. `run --details` also writes the per-column values and the nearest training molecules. Each score combines every output column of the model; `run --columns a,b` combines a subset instead.
 
 ## About the Ersilia Open Source Initiative
 

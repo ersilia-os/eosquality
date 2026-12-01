@@ -231,6 +231,7 @@ def run_training(
     columns: dict[str, pd.Series],
     metadata: dict[str, Any],
     features: QueryFeatures,
+    combine: list[str] | None = None,
 ) -> pd.DataFrame | None:
     """Run the fitted training components, filling ``columns`` and ``metadata``.
 
@@ -252,6 +253,9 @@ def run_training(
     features : QueryFeatures
         The query's standardised SMILES and their caches, shared with the
         reference match.
+    combine : list of str, optional
+        Fitted output columns whose training sets the scores use; every
+        fitted column by default.
 
     Returns
     -------
@@ -268,7 +272,7 @@ def run_training(
         for component, instance in components.items():
             name = score_name(component)
             with steps(f"Score: {name}") as st:
-                result = instance.run(query, features)
+                result = instance.run(query, features, columns=combine)
                 st.summary = (
                     console.share_summary(result.match)
                     if component == "training_match"

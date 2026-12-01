@@ -39,6 +39,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from eosquality._columns import resolve_columns
 from eosquality._files import save_arrays, write_json
 from eosquality._layout import LOO_FILE, STATE_FILE
 from eosquality.scores._base import TrainingComponent, read_json, require_file
@@ -118,7 +119,10 @@ class TrainingDistance(TrainingComponent):
         return self
 
     def run(
-        self, query: pd.DataFrame, features: QueryFeatures | None = None
+        self,
+        query: pd.DataFrame,
+        features: QueryFeatures | None = None,
+        columns: list[str] | None = None,
     ) -> TrainingDistanceRunResult:
         """Distance of each query to every column's training set.
 
@@ -130,11 +134,14 @@ class TrainingDistance(TrainingComponent):
         features : QueryFeatures, optional
             The query's features, shared with the other training scores (built from
             ``query`` when omitted).
+        columns : list of str, optional
+            Fitted columns to combine (only their training sets are
+            searched); every fitted column by default.
 
         Returns
         -------
         TrainingDistanceRunResult
-            Whole-model calibrated and raw distances, details and metadata.
+            Calibrated and raw distances, details and metadata.
         """
         self._check_fitted()
         assert self._k is not None
@@ -144,12 +151,12 @@ class TrainingDistance(TrainingComponent):
         idx = list(query.index)
         keys = query_keys(query)
         rows = features.rows
-        names = self.training_.column_names
+        names = resolve_columns(columns, self.training_.column_names)
         raw = np.full((len(query), len(names)), np.nan)
         calibrated = np.full_like(raw, np.nan)
         in_train = np.zeros(raw.shape, dtype=bool)
         raw[rows], calibrated[rows], in_train[rows], neighbours = self._per_column(
-            features
+            features, names
         )
         # Per-column calibration is a distance percentile (higher = farther); the
         # published score is its similarity: 1 minus the Q66 is the Q34 of
@@ -192,8 +199,12 @@ class TrainingDistance(TrainingComponent):
             },
         )
 
-    def _per_column(self, features: QueryFeatures | list[str]):
+    def _per_column(
+        self, features: QueryFeatures | list[str], names: list[str] | None = None
+    ):
         """Per-column raw and calibrated distances for standardised SMILES.
+
+        ``names`` are the columns to measure, every fitted one by default.
 
         Returns ``(raw (n, n_columns), calibrated (n, n_columns),
         in_training (n, n_columns), neighbours)``, where ``neighbours`` holds
@@ -203,7 +214,8 @@ class TrainingDistance(TrainingComponent):
         assert self._loo is not None
         if not isinstance(features, QueryFeatures):
             features = QueryFeatures(features)
-        names = self.training_.column_names
+        if names is None:
+            names = self.training_.column_names
         raw = np.full((len(features.smiles), len(names)), np.nan)
         calibrated = np.full_like(raw, np.nan)
         in_train = np.zeros(raw.shape, dtype=bool)

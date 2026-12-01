@@ -60,8 +60,10 @@ A fitted model is one file, `<eos_id>_<vN>_domain.zip`: a plain zip with the man
       schema.json  scaler.json
       metadata.json                       # n_samples, library_id, library_path, format_version, …
       selected_columns.json
-    typicality/   state.json  count_luts.npy  density_hist.npy  reference_self_aggregates.npy
-    extremity/    state.json  column_tables.npz  reference_self_aggregates.npy
+      reference_scaled.npz                # the scaled reference on its 16-bit grid, one array per column;
+                                          # a run reads the columns it combines
+    typicality/   state.json  count_luts.npy  density_hist.npy   # per-column tables only
+    extremity/    state.json  level_counts.npy                   # per-column tables only
     match/        state.json                       # counts only; the keys live in the library folder
   training_mode/                          # iff fitted with -t/--training-sets
     training_sets/
@@ -71,7 +73,8 @@ A fitted model is one file, `<eos_id>_<vN>_domain.zip`: a plain zip with the man
       indices/c000/ …                     # one per distinct training set: vector_index.h5, index.json
     training_distance/  state.json  loo_mean_distances.npz  # trn_tanimoto: one table per distinct training set
     training_physchem/  state.json  c000.npz …  # trn_physchem: one domain per distinct training set
-    training_match/  connectivity_keys.npz   # trn_match, trn_scaffold
+    training_match/  state.json  connectivity_keys.npz   # trn_match, trn_scaffold: every key once, and which
+                                          # distinct molecule list holds it
 ```
 
 `fit` writes the file and `run` reads it as it is; the user never unpacks it. Internally, `load` extracts it into a temporary folder, checks every file against the sizes and checksums in `manifest.json`, and refuses a package that is incomplete or altered (`ArtifactIntegrityError`). The package holds only what `run` reads. The fit time is recorded once, in the manifest; no other file depends on when or where the fit ran, so fitting the same inputs twice gives the same files. Text files are UTF-8, and the `.npz` archives are compressed. Each score owns one folder, which is what lets a score be added or changed alone. The file names are defined in one module, `src/eosquality/_layout.py`.
