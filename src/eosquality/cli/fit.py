@@ -22,6 +22,7 @@ from eosquality.cli._common import (
     require_new_path,
     resolve_model,
     run_command,
+    split_values,
     staged_log,
     verbose_option,
 )
@@ -74,14 +75,14 @@ def parse_exclude(values: tuple[str, ...]) -> list[str]:
     CliError
         If a name is not a score.
     """
-    names = [n.strip() for v in values for n in v.split(",") if n.strip()]
+    names = split_values(values)
     unknown = [n for n in names if n not in ALL_SCORES]
     if unknown:
         raise CliError(
             f"--exclude: unknown score(s) {', '.join(unknown)}; choose from "
             f"{', '.join(ALL_SCORES)}."
         )
-    return list(dict.fromkeys(names))
+    return names
 
 
 @click.command(
@@ -120,11 +121,14 @@ def parse_exclude(values: tuple[str, ...]) -> list[str]:
 )
 @click.option(
     "--max-features",
-    default=str(DEFAULT_MAX_FEATURES),
+    default="all" if DEFAULT_MAX_FEATURES is None else str(DEFAULT_MAX_FEATURES),
     show_default=True,
     metavar="N|all",
     callback=lambda ctx, param, value: parse_max_features(value),
-    help="Most output columns to score; beyond it, one per group of correlated columns.",
+    help=(
+        "Most output columns to score; beyond it, one per group of correlated "
+        "columns. 'all' sets no limit."
+    ),
 )
 @jobs_option
 @verbose_option

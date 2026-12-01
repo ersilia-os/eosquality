@@ -14,7 +14,7 @@ The example models and query sets are those of `scripts/run_all_scores.sh`: it f
 | eos42ez | cytotoxicity | 3 | 3 |
 | eos7m30 | ADMET panel | 49 | 41 |
 
-Every output column is used, up to 100 (`--max-features`). eos7m30 is fitted with its training sets, which 41 of its 49 outputs have, and the reference scores use those 41.
+Every output column is used (no `--max-features` limit). eos7m30 is fitted with its training sets, which 41 of its 49 outputs have, and the reference scores use those 41.
 
 The query sets, and how many of their molecules the reference library holds (`ref_match` / `ref_scaffold`, the same for every model):
 
@@ -43,13 +43,15 @@ The query sets, and how many of their molecules the reference library holds (`re
 
 | model | columns | files inside | `_domain.zip` |
 |---|---|---|---|
-| eos3b5e | 1 | 13 | 2 MB |
-| eos4e40 | 1 | 24 | 12 MB |
-| eos3804 | 1 | 24 | 14 MB |
-| eos42ez | 3 | 24 | 29 MB |
-| eos7m30 | 41 | 144 | 184 MB |
+| eos3b5e | 1 | 12 | 3 MB |
+| eos4e40 | 1 | 24 | 4 MB |
+| eos3804 | 1 | 24 | 5 MB |
+| eos42ez | 3 | 24 | 15 MB |
+| eos7m30 | 41 | 144 | 187 MB |
 
-Size grows with the number of columns. Each column adds its extremity table of the 1.35M reference molecules (up to 5.4 MB, 1 to 2.4 MB zipped), and each distinct training set adds its physchem matrix and index. In eos7m30 the extremity tables take 97 MB and the training modality 76 MB. The two calibration tables (11 MB each, about 7.5 MB zipped together for a multi-column model) are a fixed cost. `--max-features` lowers the size of a large panel at the price of scoring fewer columns.
+Size grows with the number of columns. Each column adds its scaled values for the 1.35M reference molecules (2.7 MB at two bytes per value; less zipped for a column with few distinct values), which a run needs to combine any choice of columns. Each distinct training set adds its physchem matrix and index. In eos7m30 the scaled reference takes 107 MB and the training modality 78 MB. `--max-features` lowers the size of a large panel at the price of scoring fewer columns.
+
+**Run time of combining.** Typicality and extremity build their calibration table when a run starts, from the scaled reference of the columns combined: on eos7m30, a run on 1,000 drugs takes about 10 s with all 41 columns and about 5 s with 3.
 
 ## Decisions to review
 
@@ -57,10 +59,9 @@ Size grows with the number of columns. Each column adds its extremity table of t
 
 ## Known limitations
 
-- **Feature selection** keeps at most 100 outputs by default (`--max-features`),
-  so the example models use all their columns. With training sets, the columns
-  are first restricted to those that have one (41 of eos7m30's 49), and both
-  modalities then use the same columns.
+- **Columns.** Every output column is fitted unless `--max-features` sets a
+  limit. With training sets, the columns are first restricted to those that
+  have one (41 of eos7m30's 49), and both modalities then use the same columns.
 - **Typicality resolution** follows the int8 grid of the reference counts: a density between two levels is interpolated, not measured.
 - **The match flags** say a structure or scaffold is in the library (or a training set), not that the model's prediction for it is right. Their keys depend on the RDKit version the library was built with: a different installed RDKit is refused, not silently accepted.
 - **Library lookup** looks in `./data/indices/` relative to the current working directory. From elsewhere, set `EOSQUALITY_REFERENCE_LIBRARY_PATH` or run `eosquality setup`.

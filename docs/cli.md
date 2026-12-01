@@ -88,14 +88,14 @@ Training SMILES are standardised: largest fragment, then canonical isomeric SMIL
 | `--reference`, `-r CSV` | — | reference modality: the model's predictions on the reference library |
 | `--training-sets`, `-t DIR` | — | training modality: per-column training sets |
 | `--artifacts`, `-a ZIP` | required | new artifacts file, `<eos_id>_<vN>_domain.zip` |
-| `--max-features N` | 100 | most output columns to score, or `all`; see below |
+| `--max-features N` | `all` | most output columns to score; see below |
 | `--jobs`, `-j N` | -1 | worker processes for the RDKit descriptors (every core up to 16 by default, 1 for none); only used for 200 or more molecules |
 | `--exclude SCORES` | none | scores not to fit, from `ref_typicality`, `ref_extremity`, `ref_match`, `trn_tanimoto`, `trn_physchem`, `trn_match` |
 | `--verbose`, `-v` | off | |
 
 At least one of `-r` and `-t` is required.
 
-**Column limit** (`--max-features`). A model with at most 100 output columns is scored on all of them. Beyond that, feature selection keeps 100: with a reference, it clusters the columns on the correlation of their predictions and keeps one per cluster; with `-t` alone, it clusters them on how many training molecules they share (columns from one screening panel group together) and keeps the largest set of each cluster. `--max-features all` removes the limit, and a smaller number tightens it. The value is recorded in the artifacts (`max_features` in the manifest). Each column adds its tables to the file, about 1 MB zipped per column for the reference modality.
+**Column limit** (`--max-features`). By default there is no limit: a model is scored on all of its output columns. `--max-features N` keeps at most `N` of them: with a reference, it clusters the columns on the correlation of their predictions and keeps one per cluster; with `-t` alone, it clusters them on how many training molecules they share (columns from one screening panel group together) and keeps the largest set of each cluster. The value is recorded in the artifacts (`max_features` in the manifest, `null` without a limit). Each column adds to the file, about 2.8 MB for the reference modality (mostly its scaled reference values), so a limit is a way to keep the file of a very large panel small. A column left out at fit time cannot be scored at run time; to score fewer columns of a fitted model, use `run --columns`.
 
 ### The reference library
 
@@ -110,6 +110,8 @@ At least one of `-r` and `-t` is required.
 
 Scores a query CSV against saved artifacts. Every score that was fit is computed; choose which scores to compute at fit time.
 
+**Combining columns** (`--columns`). Each score is computed per output column, and the columns are then combined into one value per molecule. By default every fitted column is combined. `--columns` takes the names of the fitted columns to combine instead, comma-separated or repeated: `--columns ames,herg`. An unknown name is an error that lists the fitted columns. The query must still hold every column the model was fitted on. See [concepts.md](concepts.md#combining-the-output-columns).
+
 The artifacts file and the output must be named for the same model, which must be the one the artifacts were fitted for. The query file can have any name.
 
 The output CSV contains:
@@ -118,8 +120,8 @@ The output CSV contains:
 - for the training modality, `trn_tanimoto_pct`, `trn_tanimoto_raw`, `trn_physchem_pct`, `trn_physchem_raw` (a similarity, 1 = identical, 0 = no closer than a random library pair), `trn_match` and `trn_scaffold` (see [api.md](api.md#runresult)). `trn_match` and `trn_scaffold` are 1 / 0, and `trn_scaffold` is empty for a query with no scaffold.
 
 With `--details`, two more CSVs are written next to the scores CSV, each only when the artifacts have the matching scores:
-- `<output stem>.reference_details.csv` (typicality or extremity fitted): one row per query with `<column>_typicality_raw` / `_pct` and `<column>_extremity_raw` / `_pct` for every selected output column (see [api.md](api.md#reference_details)).
-- `<output stem>.training_details.csv` (training scores fitted), e.g. `quality_eos4e40_v1.training_details.csv`: one row per query with the query's `key` and `input`, its `trn_*` scores, and the 5 nearest training molecules over all output columns (SMILES, keys, similarities, and the columns each belongs to). See [api.md](api.md#training_details).
+- `<output stem>.reference_details.csv` (typicality or extremity fitted): one row per query with `<column>_typicality_raw` / `_pct` and `<column>_extremity_raw` / `_pct` for every combined output column (see [api.md](api.md#reference_details)).
+- `<output stem>.training_details.csv` (training scores fitted), e.g. `quality_eos4e40_v1.training_details.csv`: one row per query with the query's `key` and `input`, its `trn_*` scores, and the 5 nearest training molecules over the combined output columns (SMILES, keys, similarities, and the columns each belongs to). See [api.md](api.md#training_details).
 
 For a training-only artifact, the query only needs SMILES, in an `input` or `smiles` column (`key` is optional).
 
@@ -129,6 +131,7 @@ For a training-only artifact, the query only needs SMILES, in an `input` or `smi
 | `--artifacts`, `-a PATH` | required | folder written by `fit` |
 | `--output`, `-o CSV` | required | scores CSV, ending in `.csv` (must not exist; with `--details`, nor may its details CSVs) |
 | `--details` | off | also write the reference and training details CSVs |
+| `--columns NAMES` | every fitted column | output columns to combine into each score |
 | `--jobs`, `-j N` | -1 | worker processes for the RDKit descriptors (every core up to 16 by default, 1 for none) |
 | `--verbose`, `-v` | off | |
 

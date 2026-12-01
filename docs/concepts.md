@@ -10,8 +10,8 @@
 
 Every score starts from the same fit-time state (`shared/`):
 
-1. **Scaling.** Each numeric output column is scaled with [`eosframes`](https://github.com/ersilia-os/eosframes). eosframes classifies each column (constant, binary, count, skewed or centred continuous) and maps it robustly into `[-1, 1]`.
-2. **Feature selection.** If there are more than `max_features` columns (default 100; `--max-features`, a number or `all`), columns are clustered on `1 − |Pearson r|` with average linkage, and only the medoid of each cluster is kept. Typicality and extremity see only the selected columns. When training sets are given too, only the columns with a usable training set are candidates, and the training scores use the selected columns. A training-only fit has no predictions to correlate, so its columns are clustered on `1 − Jaccard` overlap of their training molecules instead, keeping the largest set of each cluster.
+1. **Scaling.** Each numeric output column is scaled with [`eosframes`](https://github.com/ersilia-os/eosframes). eosframes classifies each column (constant, binary, count, skewed or centred continuous) and maps it robustly into `[-1, 1]`. Scaled values are then moved to a 16-bit grid (`round(scaled × 32767)`), for the reference and for every query alike. The reference is saved on this grid, at two bytes per value.
+2. **Feature selection.** By default every column is kept. With a limit (`max_features`; `--max-features N`) and more columns than it allows, columns are clustered on `1 − |Pearson r|` with average linkage, and only the medoid of each cluster is kept. Typicality and extremity see only the selected columns. When training sets are given too, only the columns with a usable training set are candidates, and the training scores use the selected columns. A training-only fit has no predictions to correlate, so its columns are clustered on `1 − Jaccard` overlap of their training molecules instead, keeping the largest set of each cluster.
 
 ## Calibration
 
@@ -32,6 +32,21 @@ The same rule applies to the output-based scores:
 - A NaN output feature carries no information, so it is left out of the per-row aggregate.
 - A row with no usable feature gets a NaN score.
 - Reference rows with no usable feature are left out of the calibration CDFs.
+
+## Combining the output columns
+
+A model can have many output columns. Every score is first computed per column, and the columns are then combined into one value per molecule at the 66th percentile (Q66).
+
+**Columns are combined at run time only.** The fit learns one thing per column: its reference distribution (typicality, extremity) or its training set's own distances (training scores). It never combines columns, so nothing saved depends on which columns are combined.
+
+A run combines every fitted column by default, or the subset given with `run(query, columns=[...])` / `--columns`:
+
+- **Typicality and extremity.** The run takes the Q66 of the query's per-column percentiles, and needs the reference's own distribution of that value to turn it into `ref_typicality_pct` / `ref_extremity_pct`. It builds that distribution from the saved scaled reference: the per-column percentiles of every reference molecule over the combined columns, combined at Q66. This takes a few seconds for a large panel and is kept in memory for the next run on the same columns. A subset scores exactly as a model fitted on those columns alone, and the reference averages 0.5 whatever the columns.
+- **Training distance and physchem.** Only the training sets of the combined columns are searched.
+- **`trn_match`, `trn_scaffold`.** A molecule counts as known when it is in the training set of one of the combined columns.
+- **`ref_match`, `ref_scaffold`.** The same for any columns: the reference library does not depend on them.
+
+The columns available are the fitted ones. A column left out at fit time (by `max_features`, or for lack of a training set) cannot be combined at run time.
 
 ## The reference scores
 
@@ -58,7 +73,7 @@ Extremity asks how far from the centre of its range each output sits.
 - **Scaled values.** Each selected output column is first transformed by the eosframes scaler, a type-aware robust scaler fitted on the reference: the column's centre goes to 0, the bulk of the data lands well inside ±1, and tails approach ±1 smoothly instead of being cut, so distinct outliers keep distinct values (the exact body width depends on the column type). Binary columns become {0, 1}, and constant columns 0. Columns are therefore on a common scale, whatever their units.
 - **Per feature.** `min(|scaled|, 1)`: 0 at the column centre, 1 at (or beyond) the rails.
 - **Whole model, raw.** `ref_extremity_raw` is the 66th percentile (Q66) of the per-feature values across the output columns, in [0, 1]. A value of 0.8 means at least a third of the columns sit at 0.8 or beyond; 0 means every column is at its centre. The Q66 keeps the value from collapsing towards the mean as columns are added. Binary columns contribute 0 or 1 by construction, so for a model with several of them the raw value is coarse.
-- **Per column, percentile.** Each column's value is placed on that column's own reference distribution (mid-rank percentile of `min(|scaled|, 1)` among the reference library's values of that column), so a column that is rarely extreme counts the same as one that often is. These are `<column>_extremity_pct` in the reference details file, next to `<column>_extremity_raw`.
+- **Per column, percentile.** Each column's value is placed on that column's own reference distribution (mid-rank percentile of `min(|scaled|, 1)` among the reference library's values of that column), so a column that is rarely extreme counts the same as one that often is. The reference's values are kept as counts per level of the 16-bit grid (32768 levels per column, saved), and the percentile table is derived from them. These are `<column>_extremity_pct` in the reference details file, next to `<column>_extremity_raw`.
 - **Whole model, percentile.** `ref_extremity_pct` takes the Q66 of the per-column percentiles and maps it through the reference library's own distribution of that same statistic: ~0.5 for a typical reference molecule, 0.97 for one more extreme than 97% of the library. The last step keeps the value uniform under the reference whatever the number of columns, so it is comparable across models, which the raw value is not.
 
 Extremity is position-based where typicality is density-based, and the two are complementary. In practice they are strongly anti-correlated for most models.
@@ -92,7 +107,7 @@ How to read the two values: both are similarities, higher is closer. The raw val
 
 ### Exact-structure and scaffold match
 
-`trn_match` and `trn_scaffold` are exact lookups, like `ref_match`, over every training molecule of every column, with no calibration. Both compare the **connectivity layer** of an InChIKey, its first 14 characters: the hash of the heavy-atom skeleton and hydrogens, blind to stereochemistry, isotopes, charge and (standard InChI) mobile-hydrogen tautomerism. `trn_match` is 1 when the query's layer is in the training sets, so the same compound counts whether it is an ionised form, an enantiomer or a tautomer; on eos4e40 the lowest-similarity matches were a thiol-sulfonate against its anion and keto/enol pairs of allopurinol and theophylline. Because a Murcko scaffold keeps exocyclic double bonds, a tautomer pair can match on `trn_match` while its scaffolds differ, giving `trn_match` 1 with `trn_scaffold` 0. `trn_scaffold` does the same for the Murcko scaffold, and is empty, not 0, for a query with no scaffold (an acyclic molecule), because the question has no answer there. Both are 1 / 0 and empty for an unparsable SMILES. A match says the compound was seen, not that the prediction for it is right.
+`trn_match` and `trn_scaffold` are exact lookups, like `ref_match`, over every training molecule of the combined columns (all of them by default), with no calibration. Both compare the **connectivity layer** of an InChIKey, its first 14 characters: the hash of the heavy-atom skeleton and hydrogens, blind to stereochemistry, isotopes, charge and (standard InChI) mobile-hydrogen tautomerism. `trn_match` is 1 when the query's layer is in the training sets, so the same compound counts whether it is an ionised form, an enantiomer or a tautomer; on eos4e40 the lowest-similarity matches were a thiol-sulfonate against its anion and keto/enol pairs of allopurinol and theophylline. Because a Murcko scaffold keeps exocyclic double bonds, a tautomer pair can match on `trn_match` while its scaffolds differ, giving `trn_match` 1 with `trn_scaffold` 0. `trn_scaffold` does the same for the Murcko scaffold, and is empty, not 0, for a query with no scaffold (an acyclic molecule), because the question has no answer there. Both are 1 / 0 and empty for an unparsable SMILES. A match says the compound was seen, not that the prediction for it is right.
 
 ### Physchem applicability domain
 

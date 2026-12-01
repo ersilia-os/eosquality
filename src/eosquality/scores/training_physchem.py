@@ -36,6 +36,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from eosquality._columns import resolve_columns
 from eosquality._files import write_json
 from eosquality._layout import STATE_FILE
 from eosquality.scores._base import TrainingComponent, read_json
@@ -109,7 +110,10 @@ class TrainingPhyschem(TrainingComponent):
         return self
 
     def run(
-        self, query: pd.DataFrame, features: QueryFeatures | None = None
+        self,
+        query: pd.DataFrame,
+        features: QueryFeatures | None = None,
+        columns: list[str] | None = None,
     ) -> TrainingPhyschemRunResult:
         """Physchem distance of each query to every column's training set.
 
@@ -119,6 +123,8 @@ class TrainingPhyschem(TrainingComponent):
             Needs an ``input`` SMILES column.
         features : QueryFeatures, optional
             The query's features, shared with the other training scores.
+        columns : list of str, optional
+            Fitted columns to combine; every fitted column by default.
 
         Returns
         -------
@@ -128,7 +134,7 @@ class TrainingPhyschem(TrainingComponent):
         assert self._domains is not None
         if features is None:
             features = QueryFeatures.from_frame(query)
-        rows, names = features.rows, list(self._domains)
+        rows, names = features.rows, resolve_columns(columns, list(self._domains))
         idx = list(query.index)
         shape = (len(query), len(names))
         raw = np.full(shape, np.nan)
@@ -161,7 +167,7 @@ class TrainingPhyschem(TrainingComponent):
             distance=pd.Series(summary_distance, index=idx, name="trn_physchem_dist"),
             metadata={
                 "columns": names,
-                "k": {n: d.k for n, d in self._domains.items()},
+                "k": {n: self._domains[n].k for n in names},
                 "summary_quantile": SUMMARY_QUANTILE,
             },
         )

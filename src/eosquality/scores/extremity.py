@@ -17,8 +17,10 @@ Two columns are published for the whole model:
 - ``ref_extremity_raw``: the **66th percentile** across features of the
   per-feature values (``AGGREGATE_QUANTILE``), in [0, 1].
 - ``ref_extremity_pct``: each feature's value is first placed on that
-  column's own reference distribution (mid-rank percentile, so columns with
-  different shapes weigh equally), the per-feature percentiles are
+  column's own reference distribution (mid-rank percentile among the
+  reference's values, counted on the 32768 levels of the 16-bit grid of
+  :mod:`eosquality.shared.levels`, so columns with different shapes weigh
+  equally), the per-feature percentiles are
   aggregated at the same 66th percentile, and that aggregate is mapped
   through the reference's own sorted distribution of it. The result is
   uniform under the reference and comparable across models with different
@@ -33,11 +35,12 @@ from typing import Any
 
 import numpy as np
 
-from eosquality._files import save_arrays
-from eosquality._layout import COLUMN_TABLES_FILE, set_key
+from eosquality._files import save_array
+from eosquality._layout import LEVEL_COUNTS_FILE
 from eosquality.scores._base import require_file
-from eosquality.scores._calibration import _cdf_score
-from eosquality.scores._percentile_score import PercentileScore
+from eosquality.scores._calibration import percentile_tables
+from eosquality.scores._percentile_score import PercentileScore, take_columns
+from eosquality.shared.levels import MAX_LEVEL
 
 SUBFOLDER = "extremity"
 
@@ -47,11 +50,13 @@ class Extremity(PercentileScore):
 
     Fitted state, beside the whole-model CDF table of
     :class:`~eosquality.scores._percentile_score.PercentileScore`:
-    ``column_tables_``, per selected column the ascending reference per-feature
-    values (float32), the table of each column's percentile.
 
-    Depends only on :class:`SharedFitState`: no reference library required, no
-    per-column LUTs.
+    - ``level_counts``, ``(32768, n_features)``: how many reference values of
+      each column sit at each level of ``min(|scaled|, 1)`` (saved);
+    - ``pct_tables_``, ``(32768, n_features)``: the percentile of each level,
+      derived from the counts (not saved).
+
+    Depends only on :class:`SharedFitState`: no reference library required.
     """
 
     NAME = SUBFOLDER
@@ -59,49 +64,50 @@ class Extremity(PercentileScore):
 
     def __init__(self) -> None:
         super().__init__()
-        self._column_tables: dict[str, np.ndarray] | None = None
+        self._level_counts: np.ndarray | None = None  # (32768, n_features)
+        self._pct_tables: np.ndarray | None = None  # (32768, n_features), derived
 
-    def _per_feature(self, scaled: np.ndarray) -> np.ndarray:
+    def _per_feature(self, scaled: np.ndarray, idx=None) -> np.ndarray:
         return per_feature_extremity(scaled)
 
-    def _percentiles(self, scaled: np.ndarray, per_feature: np.ndarray) -> np.ndarray:
-        assert self._column_tables is not None
-        return _per_column_percentiles(per_feature, self._column_tables)
+    def _percentiles(
+        self, scaled: np.ndarray, per_feature: np.ndarray, idx=None
+    ) -> np.ndarray:
+        assert self._pct_tables is not None
+        return lookup_level_percentiles(
+            per_feature, take_columns(self._pct_tables, idx)
+        )
 
     def _fit_columns(self, scaled: np.ndarray, columns: list[str]) -> None:
-        per_feature = self._per_feature(scaled)
-        self._column_tables = {
-            name: _column_table(per_feature[:, j]) for j, name in enumerate(columns)
-        }
+        self._level_counts = level_counts(per_feature_extremity(scaled))
+        self._pct_tables = percentile_tables(self._level_counts)
 
     def _save_columns(self, folder: pathlib.Path) -> dict[str, Any]:
-        assert self._column_tables is not None
-        save_arrays(
-            folder / COLUMN_TABLES_FILE,
-            {set_key(j): t for j, t in enumerate(self._column_tables.values())},
-        )
+        assert self._level_counts is not None
+        save_array(folder / LEVEL_COUNTS_FILE, self._level_counts)
         return {}
 
     def _load_columns(self, folder: pathlib.Path, state: dict[str, Any]) -> None:
-        with np.load(require_file(folder / COLUMN_TABLES_FILE, self.NAME)) as npz:
-            self._column_tables = {
-                name: npz[set_key(j)] for j, name in enumerate(state["columns"])
-            }
+        self._level_counts = np.load(
+            require_file(folder / LEVEL_COUNTS_FILE, self.NAME)
+        )
+        self._pct_tables = percentile_tables(self._level_counts)
 
     def _has_columns(self) -> bool:
-        return self._column_tables is not None
+        return self._level_counts is not None and self._pct_tables is not None
 
     @property
-    def column_tables_(self) -> dict[str, np.ndarray]:
-        """Ascending reference per-feature values of each selected column.
+    def pct_tables_(self) -> np.ndarray:
+        """Per-column percentile of each extremity level (derived from the counts).
 
         Returns
         -------
-        dict of str to numpy.ndarray
+        numpy.ndarray
+            ``(32768, n_features)``.
         """
         self._check_fitted()
-        assert self._column_tables is not None
-        return self._column_tables
+        assert self._pct_tables is not None
+        return self._pct_tables
 
 
 # ---------------------------------------------------------------------------
@@ -127,34 +133,58 @@ def per_feature_extremity(scaled: np.ndarray) -> np.ndarray:
     return np.minimum(np.abs(scaled), 1.0)
 
 
-def _column_table(values: np.ndarray) -> np.ndarray:
-    """Ascending float32 table of a column's finite reference values (may be empty)."""
-    return np.sort(values[np.isfinite(values)]).astype(np.float32)
+def _levels(per_feature: np.ndarray) -> np.ndarray:
+    """Level (0 to 32767) of per-feature extremity values; NaN counts as 0."""
+    return np.round(np.nan_to_num(per_feature) * MAX_LEVEL).astype(np.int64)
 
 
-def _per_column_percentiles(
-    per_feature: np.ndarray, tables: dict[str, np.ndarray]
+def level_counts(per_feature: np.ndarray) -> np.ndarray:
+    """Reference counts of each extremity level, per column.
+
+    Parameters
+    ----------
+    per_feature : numpy.ndarray
+        ``(n_ref, n_features)`` per-feature extremity of the reference.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``(32768, n_features)`` int32; NaN values are not counted.
+    """
+    n_features = per_feature.shape[1]
+    counts = np.zeros((MAX_LEVEL + 1, n_features), dtype=np.int32)
+    for j in range(n_features):
+        column = per_feature[:, j]
+        counts[:, j] = np.bincount(
+            _levels(column[np.isfinite(column)]), minlength=MAX_LEVEL + 1
+        )
+    return counts
+
+
+def lookup_level_percentiles(
+    per_feature: np.ndarray, pct_tables: np.ndarray
 ) -> np.ndarray:
-    """Mid-rank percentile of each per-feature value on its own column's table.
+    """Mid-rank percentile of each per-feature value on its own column's levels.
 
-    Values are rounded to float32 first, as the tables are, so a reference
-    value finds exactly its own rank. A column with an empty table, and NaN
-    values, give NaN.
+    A value is looked up at its nearest level, so a reference value finds
+    exactly its own rank. A column without reference values, and NaN values,
+    give NaN.
 
     Parameters
     ----------
     per_feature : numpy.ndarray
         ``(n, n_features)`` per-feature extremity.
-    tables : dict of str to numpy.ndarray
-        Ascending reference values per column, in column order.
+    pct_tables : numpy.ndarray
+        ``(32768, n_features)`` from
+        :func:`~eosquality.scores._calibration.percentile_tables`.
 
     Returns
     -------
     numpy.ndarray
         ``(n, n_features)`` percentiles in ``(0, 1]``.
     """
-    out = np.full(per_feature.shape, np.nan)
-    for j, table in enumerate(tables.values()):
-        if table.size:
-            out[:, j] = _cdf_score(per_feature[:, j].astype(np.float32), table)
+    if per_feature.shape[1] == 0:
+        return np.ones((per_feature.shape[0], 0))
+    out = pct_tables[_levels(per_feature), np.arange(per_feature.shape[1])[None, :]]
+    out[np.isnan(per_feature)] = np.nan
     return out

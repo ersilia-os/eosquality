@@ -12,8 +12,9 @@ training sets. Public names are the output columns and the values accepted
 by ``exclude`` (``--exclude`` in the CLI).
 """
 
-# Feature-selection cap of the shared state (``fit_shared``).
-DEFAULT_MAX_FEATURES = 100
+# Feature-selection cap of the shared state (``fit_shared``): none by default,
+# every output column is fitted.
+DEFAULT_MAX_FEATURES: int | None = None
 
 # Canonical component order: fit, run, save, output columns and metadata.
 SCORE_ORDER: tuple[str, ...] = (

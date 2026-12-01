@@ -24,6 +24,23 @@ class CliError(Exception):
     """A user-facing error: printed as ``✖ error: <message>`` and exit status 1."""
 
 
+def split_values(values: tuple[str, ...]) -> list[str]:
+    """Names from an option given several times and/or as comma-separated lists.
+
+    Parameters
+    ----------
+    values : tuple of str
+        Raw values of a ``multiple=True`` option.
+
+    Returns
+    -------
+    list of str
+        The names, in order, without duplicates or empty entries.
+    """
+    names = [n.strip() for v in values for n in v.split(",") if n.strip()]
+    return list(dict.fromkeys(names))
+
+
 def require_new_path(path: str, what: str = "output path") -> None:
     """Raise :class:`CliError` if ``path`` already exists.
 

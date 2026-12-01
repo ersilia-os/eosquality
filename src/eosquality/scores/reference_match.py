@@ -85,7 +85,9 @@ class ReferenceMatch(MatchScore, ReferenceComponent):
         self._finish_fit(t0)
         return self
 
-    def _known_keys(self) -> tuple[np.ndarray, np.ndarray]:
+    def _known_keys(
+        self, columns: list[str] | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         return self._resolve_library().match_keys()
 
     def _resolve_library(self) -> ReferenceLibrary:

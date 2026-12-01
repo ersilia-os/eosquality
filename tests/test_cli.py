@@ -409,12 +409,12 @@ def test_run_reports_unusable_artifacts(files, capsys):
 
 
 def test_max_features_is_an_option_and_is_recorded(files, capsys):
-    """Default 100; a number or 'all'; the package says which."""
+    """No limit by default; a number or 'all'; the package says which."""
     from eosquality._registry import DEFAULT_MAX_FEATURES
 
-    assert DEFAULT_MAX_FEATURES == 100
+    assert DEFAULT_MAX_FEATURES is None
     fit = ["fit", "-r", files["reference"], "--exclude", "ref_match"]
-    for value, recorded, selected in (("2", 2, 2), ("all", None, 6), (None, 100, 6)):
+    for value, recorded, selected in (("2", 2, 2), ("all", None, 6), (None, None, 6)):
         art = str(files["tmp"] / f"m{value}_eos0aaa_v1_domain.zip")
         option = [] if value is None else ["--max-features", value]
         assert _run([*fit, "-a", art, *option]) == 0

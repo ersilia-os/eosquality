@@ -10,6 +10,7 @@ from eosquality._registry import DEFAULT_MAX_FEATURES
 from eosquality.preprocess import PreprocessPipeline
 from eosquality.schema.infer import infer_schema
 from eosquality.shared.feature_selection import select_features_by_correlation
+from eosquality.shared.levels import dequantize, quantize
 from eosquality.shared.metadata import compute_metadata
 from eosquality.shared.state import SharedFitState
 from eosquality.utils.logging import logger
@@ -44,8 +45,9 @@ def fit_shared(
     Returns
     -------
     SharedFitState
-        Schema, scaler, metadata, selected columns and ``ref_repr``
-        (the scaled reference projected onto the selected columns).
+        Schema, scaler, metadata, selected columns, ``ref_levels`` (the
+        scaled reference of the selected columns on its 16-bit grid) and
+        ``ref_repr`` (the same values as floats).
     """
     t0 = time.perf_counter()
     schema = infer_schema(reference)
@@ -69,6 +71,10 @@ def fit_shared(
         if len(selected_columns) < len(schema.column_names)
         else ref_repr_full
     )
+    # Snapped once, here: the scores are fitted on the values that are saved,
+    # so a table rebuilt from the saved matrix is the one a fit would build.
+    ref_levels = quantize(ref_repr)
+    ref_repr = dequantize(ref_levels)
     metadata.fit_duration_seconds = float(time.perf_counter() - t0)
     logger.info(
         f"fit_shared | {len(reference):,} rows × {len(schema.columns)} columns → "
@@ -80,5 +86,6 @@ def fit_shared(
         metadata=metadata,
         reference_ids=reference.index,
         ref_repr=ref_repr,
+        ref_levels=ref_levels,
         selected_columns=selected_columns,
     )

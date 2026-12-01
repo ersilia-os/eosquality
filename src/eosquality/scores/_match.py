@@ -38,12 +38,21 @@ class MatchScore:
     PREFIX: ClassVar[str] = ""
     RESULT: ClassVar[type[MatchRunResult]] = MatchRunResult
 
-    def _known_keys(self) -> tuple[np.ndarray, np.ndarray]:
-        """Sorted unique molecule and scaffold keys to look queries up in."""
+    def _known_keys(
+        self, columns: list[str] | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Sorted unique molecule and scaffold keys to look queries up in.
+
+        ``columns`` restricts them to the molecules of some output columns,
+        for a score whose known molecules depend on the column.
+        """
         raise NotImplementedError
 
     def run(
-        self, query: pd.DataFrame, features: QueryFeatures | None = None
+        self,
+        query: pd.DataFrame,
+        features: QueryFeatures | None = None,
+        columns: list[str] | None = None,
     ) -> MatchRunResult:
         """Flag each query that matches a known molecule or scaffold.
 
@@ -54,13 +63,17 @@ class MatchScore:
         features : QueryFeatures, optional
             The query's features, shared with the other scores (built from
             ``query`` when omitted).
+        columns : list of str, optional
+            Output columns whose molecules count as known; all by default.
+            The reference library is the same for every column, so
+            ``ref_match`` ignores it.
 
         Returns
         -------
         MatchRunResult
         """
         self._check_fitted()
-        molecules_known, scaffolds_known = self._known_keys()
+        molecules_known, scaffolds_known = self._known_keys(columns)
         if features is None:
             features = QueryFeatures.from_frame(query)
         rows = np.asarray(features.rows, dtype=int)
@@ -76,8 +89,8 @@ class MatchScore:
             match=match,
             scaffold=scaffold,
             metadata={
-                "n_molecules": self.n_molecules,
-                "n_scaffolds": self.n_scaffolds,
+                "n_molecules": len(molecules_known),
+                "n_scaffolds": len(scaffolds_known),
             },
         )
 

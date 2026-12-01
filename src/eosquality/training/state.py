@@ -41,7 +41,7 @@ SUBFOLDER = layout.TRAINING_SETS_DIR
 # Bump when the meaning or layout of training_sets/ changes. Independent of
 # ARTIFACT_FORMAT_VERSION so reference-only artifacts are unaffected. History:
 # git log.
-TRAINING_FORMAT_VERSION = 17
+TRAINING_FORMAT_VERSION = 18
 # Neighbours precomputed per training molecule (capped by column size).
 TRAINING_MAX_K = 10
 
@@ -74,6 +74,26 @@ class TrainingFitState:
         keys: dict[str, str] = {}  # molecule-set signature → key
         return {
             name: keys.setdefault(column.signature, layout.set_key(len(keys)))
+            for name, column in self.columns.items()
+        }
+
+    @property
+    def molecule_keys(self) -> dict[str, str]:
+        """The distinct molecule list of each column, as ``"m000"``, ``"m001"``, …
+
+        Columns can share an index (:attr:`set_keys`) and still differ in
+        their molecules, when the difference is between stereoisomers; this
+        groups them by every molecule. The saved molecule lists and
+        ``trn_match`` use this one mapping.
+
+        Returns
+        -------
+        dict of str to str
+            Column name → molecule-list key.
+        """
+        keys: dict[tuple[str, ...], str] = {}
+        return {
+            name: keys.setdefault(tuple(column.all_smiles), f"m{len(keys):03d}")
             for name, column in self.columns.items()
         }
 
@@ -164,7 +184,7 @@ def save_training_state(
     # Columns share an index when they have the same fingerprints, which can
     # hide different stereoisomers: each column keeps its own molecule list,
     # stored once per distinct list.
-    lists: dict[tuple[str, ...], str] = {}
+    lists = state.molecule_keys
     for name, column in state.columns.items():
         sub = keys[name]
         if sub not in saved:
@@ -175,11 +195,8 @@ def save_training_state(
                 if target.exists():
                     shutil.rmtree(target)
                 shutil.copytree(source, target)
-        everything = tuple(column.all_smiles)
-        if everything not in lists:
-            lists[everything] = f"m{len(lists):03d}"
-            molecules[lists[everything]] = list(everything)
-        meta_cols[name] = {"folder": sub, "molecules": lists[everything]}
+        molecules.setdefault(lists[name], list(column.all_smiles))
+        meta_cols[name] = {"folder": sub, "molecules": lists[name]}
         ids[name] = [str(i) for i in column.ids]
     write_json(folder / layout.IDS_FILE, ids)
     write_json(folder / layout.MOLECULES_FILE, molecules)

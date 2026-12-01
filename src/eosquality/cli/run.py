@@ -17,6 +17,7 @@ from eosquality.cli._common import (
     require_new_path,
     resolve_model,
     run_command,
+    split_values,
     verbose_option,
 )
 from eosquality.exceptions import ArtifactIntegrityError, IncompatibleArtifactsError
@@ -104,6 +105,15 @@ def _load_artifacts(path: str) -> ErsiliaQuality:
         ".training_details.csv (per-column values, nearest training molecules)."
     ),
 )
+@click.option(
+    "--columns",
+    multiple=True,
+    metavar="NAMES",
+    help=(
+        "Output columns to combine into each score, comma-separated or "
+        "repeated. Default: every fitted column."
+    ),
+)
 @jobs_option
 @verbose_option
 def run(
@@ -111,6 +121,7 @@ def run(
     artifacts: str,
     output: str,
     details: bool,
+    columns: tuple[str, ...],
     jobs: int,
     verbose: bool,
 ) -> None:
@@ -126,13 +137,15 @@ def run(
         Scores CSV path (must not exist).
     details : bool
         Also write the reference and training details CSVs.
+    columns : tuple of str
+        Raw ``--columns`` values: the output columns to combine.
     jobs : int
         Worker processes for the descriptors.
     verbose : bool
         Print debug messages and diagnostic tables.
     """
     run_command(
-        lambda: _run(input_path, artifacts, output, details),
+        lambda: _run(input_path, artifacts, output, details, columns),
         verbose=verbose,
         command="run",
         jobs=jobs,
@@ -155,7 +168,27 @@ def _check_details_paths(eq, details_path, reference_details) -> None:
         require_new_path(reference_details, "reference details path")
 
 
-def _run(input_path, artifacts, output, details) -> None:
+def _combined_columns(eq: ErsiliaQuality, values: tuple[str, ...]) -> list[str] | None:
+    """The ``--columns`` of a run, checked against the fitted columns.
+
+    Returns ``None`` without the option (every fitted column is combined).
+    """
+    names = split_values(values)
+    if not names:
+        if values:
+            raise CliError("--columns: no column name given.")
+        return None
+    fitted = eq.columns_
+    unknown = [n for n in names if n not in fitted]
+    if unknown:
+        raise CliError(
+            f"--columns: unknown column(s) {', '.join(unknown)}; the fitted "
+            f"columns are: {', '.join(fitted)}."
+        )
+    return names
+
+
+def _run(input_path, artifacts, output, details, columns=()) -> None:
     """Body of ``eosquality run`` (see :func:`run`)."""
     named = resolve_model({"--output": output}, artifacts)
     if pathlib.Path(output).suffix.lower() != ".csv":
@@ -182,6 +215,8 @@ def _run(input_path, artifacts, output, details) -> None:
                 f"the names say {named[0]} {named[1]}, but the artifacts in "
                 f"'{artifacts}' were fitted for {eos_id} {version}."
             )
+        combine = _combined_columns(eq, columns)
+        n_fitted = len(eq.columns_)
         if details:  # fail before the scoring work
             _check_details_paths(eq, details_path, reference_details)
         console.summary_panel(
@@ -189,13 +224,14 @@ def _run(input_path, artifacts, output, details) -> None:
             [
                 ("model", f"{eos_id} {version}"),
                 ("modalities", " + ".join(eq.modalities_)),
+                ("columns", f"{len(combine or eq.columns_)} of {n_fitted}"),
                 ("query", f"{console.path(input_path)}  [dim]{len(query):,} rows[/]"),
                 ("artifacts", console.path(artifacts)),
                 ("output", console.path(output)),
             ],
             icon="◆",
         )
-        result = eq.run(query)
+        result = eq.run(query, columns=combine)
         _write_outputs(query, result, output, details_path, reference_details, details)
     rows = [("queries", f"{len(query):,}"), ("scores", console.path(output))]
     if details and result.training_details is not None:

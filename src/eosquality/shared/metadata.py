@@ -13,7 +13,7 @@ from eosquality.utils.versions import package_version
 # On-disk artifact format. Bump whenever saved files change meaning or
 # layout so older artifacts fail at load with a clear "refit" message
 # instead of producing silently different scores. History: git log.
-ARTIFACT_FORMAT_VERSION = 14
+ARTIFACT_FORMAT_VERSION = 15
 
 
 @dataclass

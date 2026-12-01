@@ -11,8 +11,8 @@ import pathlib
 from dataclasses import fields
 
 from eosquality import _layout as layout
-from eosquality._files import read_json, write_json
-from eosquality.exceptions import ArtifactVersionError
+from eosquality._files import read_json, save_arrays, write_json
+from eosquality.exceptions import ArtifactVersionError, IncompatibleArtifactsError
 from eosquality.schema.models import ColumnSpec, Schema
 from eosquality.shared.metadata import ARTIFACT_FORMAT_VERSION, FitMetadata
 from eosquality.shared.state import SharedFitState
@@ -35,6 +35,9 @@ def save_shared(state: SharedFitState, root: str | pathlib.Path) -> pathlib.Path
     - ``selected_columns.json`` — names of the columns kept after the
       fit-time correlation-cluster reduction. Equals the full schema when
       no reduction was applied.
+    - ``reference_scaled.npz`` — the scaled reference of each selected column
+      as int16 levels (:mod:`eosquality.shared.levels`), which a run reads
+      to combine the columns. Left out when the state has none.
 
     Parameters
     ----------
@@ -61,6 +64,16 @@ def save_shared(state: SharedFitState, root: str | pathlib.Path) -> pathlib.Path
         folder / layout.SELECTED_COLUMNS_FILE,
         {"selected_columns": list(state.selected_columns)},
     )
+
+    try:
+        levels = state.reference_levels(list(state.selected_columns))
+    except IncompatibleArtifactsError:
+        levels = None
+    if levels is not None:
+        save_arrays(
+            folder / layout.REFERENCE_SCALED_FILE,
+            {layout.set_key(j): levels[:, j] for j in range(levels.shape[1])},
+        )
 
     logger.debug(
         f"  shared/ | {len(state.schema.columns)} columns"
@@ -113,6 +126,7 @@ def load_shared(root: str | pathlib.Path) -> SharedFitState:
         scaler_params=scaler_params,
         metadata=metadata,
         selected_columns=selected_columns,
+        levels_file=folder / layout.REFERENCE_SCALED_FILE,
     )
 
 
