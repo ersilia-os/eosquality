@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build_quality.sh — download → fit → store a pre-fitted eosquality
+# build_quality.sh — download → fit → store → upload a pre-fitted eosquality
 # quantifier for one Ersilia Model Hub model.
 #
 # Given a model identifier and a version, this script:
@@ -10,7 +10,9 @@
 #      the isaura store, as data/reference/<model>_<version>.csv; a file
 #      already there is used as it is, and nothing is downloaded,
 #   3. fits eosquality on both, writing the artifacts file
-#      output/<ref-library>/<model>_<version>_domain.zip
+#      output/<ref-library>/<model>_<version>_domain.zip,
+#   4. uploads that file to the public store with eosvc (it replaces the file
+#      stored for this model and version, if any). UPLOAD=0 skips this step.
 #
 # That file is what `eosquality run -a` reads; nothing is unzipped. The two
 # downloads are the functions of scripts/_fetch.sh.
@@ -19,6 +21,7 @@
 #   scripts/build_quality.sh <model_id> <version>
 #   PROJECT_NAME=isaura-private scripts/build_quality.sh eos4e40 v1
 #   TRAINING_DIR=path/to/folder scripts/build_quality.sh eos4e40 v1
+#   UPLOAD=0 scripts/build_quality.sh eos4e40 v1     # fit only, upload nothing
 #
 # TRAINING_DIR uses a local folder of <output column>.csv files instead of the
 # download (a model whose training sets are not stored yet). FIT_ACCESS=private
@@ -29,15 +32,15 @@
 #   - `isaura`, `eosvc` and `eosquality` on PATH
 #   - local isaura MinIO engine running (`isaura engine --start`), unless the
 #     predictions are already in data/reference/
+#   - AWS credentials that can write to the eosvc bucket, unless UPLOAD=0
 #   - the reference library, wherever eosquality finds it: `eosquality setup`
 #     (~/.eosquality/), ./data/indices/ or EOSQUALITY_REFERENCE_LIBRARY_PATH.
 #     Its smiles.csv is the molecule list given to isaura
 #
 # The model is fitted in a temporary folder and moved into the store only once
 # it has passed the checks, so a failed run never touches a stored file. Only
-# the zip is kept: the fit log names local paths, and output/ is uploaded as
-# a whole. Nothing is uploaded. All progress goes to stderr; stdout prints only the
-# final zip path.
+# the zip is kept and uploaded: the fit log names local paths and the store is
+# public. All progress goes to stderr; stdout prints only the final zip path.
 
 set -euo pipefail
 
@@ -102,22 +105,22 @@ TRAINING="$WORK/training_${SNAPSHOT}"
 # First, because it takes seconds: the store holds only models whose training
 # sets are known, so there are no reference-only fits.
 if [[ -n "${TRAINING_DIR:-}" ]]; then
-    log "[1/3] training sets of ${MODEL_ID} from $TRAINING_DIR …"
+    log "[1/4] training sets of ${MODEL_ID} from $TRAINING_DIR …"
     compgen -G "$TRAINING_DIR/*.csv" >/dev/null \
         || die "no training sets for ${MODEL_ID}: no <output column>.csv in $TRAINING_DIR"
     mkdir -p "$TRAINING"
     cp "$TRAINING_DIR"/*.csv "$TRAINING/"
 else
-    log "[1/3] downloading the training sets of ${MODEL_ID} (eosvc) …"
+    log "[1/4] downloading the training sets of ${MODEL_ID} (eosvc) …"
     fetch_training "$MODEL_ID" "$TRAINING" || die "the training sets could not be downloaded (see above)"
 fi
 
 # --- 2. reference predictions: isaura cloud → local MinIO → CSV ---------------
 if [[ -s "$REFERENCE" ]]; then
-    log "[2/3] predictions of ${MODEL_ID} ${VERSION} already in data/reference/, not downloaded"
+    log "[2/4] predictions of ${MODEL_ID} ${VERSION} already in data/reference/, not downloaded"
 else
     command -v isaura >/dev/null 2>&1 || die "isaura not found on PATH (pip install the isaura package)"
-    log "[2/3] downloading the predictions of ${MODEL_ID} ${VERSION} from ${PROJECT_NAME} …"
+    log "[2/4] downloading the predictions of ${MODEL_ID} ${VERSION} from ${PROJECT_NAME} …"
     mkdir -p "$(dirname "$REFERENCE")"
     fetch_reference "$MODEL_ID" "$VERSION" "$REF_LIB" "$REFERENCE" \
         || die "the reference predictions could not be downloaded (see above)"
@@ -126,7 +129,7 @@ fi
 # --- 3. fit eosquality, check the file, then put it in the store -------------
 # Fitted in the work dir: a failed fit or check leaves the store untouched.
 FITTED="$WORK/${SNAPSHOT}_domain.zip"
-log "[3/3] fitting eosquality (reference + training sets) …"
+log "[3/4] fitting eosquality (reference + training sets) …"
 eosquality fit -r "$REFERENCE" -t "$TRAINING" -a "$FITTED" >&2
 
 # Both modalities must be in the file, and a pre-fit on the canonical library
@@ -153,5 +156,15 @@ mkdir -p "$OUTDIR"
 ZIP="$OUTDIR/${SNAPSHOT}_domain.zip"
 mv -f "$FITTED" "$ZIP"
 
-log "done. To publish: eosvc upload --path output/${REF_BASENAME}/${SNAPSHOT}_domain.zip"
+# --- 4. upload: only this file, never the whole of output/ --------------------
+STORED="output/${REF_BASENAME}/${SNAPSHOT}_domain.zip"
+if [[ "${UPLOAD:-1}" == "0" ]]; then
+    log "[4/4] not uploaded (UPLOAD=0). To publish: eosvc upload --path $STORED"
+else
+    log "[4/4] uploading $STORED (eosvc) …"
+    eosvc upload --path "$STORED" >&2 \
+        || die "the upload failed; the file is in $STORED (eosvc upload --path $STORED)"
+fi
+
+log "done."
 printf '%s\n' "$ZIP"

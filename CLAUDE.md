@@ -24,7 +24,7 @@ ruff format src tests scripts    # formatting: ruff format only, no black
 pre-commit install               # runs ruff-check and ruff-format on commit
 pytest -q                        # ~1 min; builds a tiny custom library from tests/fixtures/
 bash scripts/run_all_scores.sh   # refit + score the 5 example models into data/examples/ (~20 min)
-bash scripts/build_quality.sh eos4e40 v1   # pre-fit one Hub model into output/<library>/ (needs isaura and eosvc; downloads via scripts/_fetch.sh, predictions kept in data/reference/)
+bash scripts/build_quality.sh eos4e40 v1   # pre-fit one Hub model into output/<library>/ and upload it; UPLOAD=0 to skip (needs isaura and eosvc; downloads via scripts/_fetch.sh, predictions kept in data/reference/)
 conda run -n stylia python scripts/figures/<figure>.py   # writes docs/figures/
 ```
 
