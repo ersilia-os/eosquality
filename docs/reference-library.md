@@ -50,7 +50,6 @@ Large files are not in git. They are kept in S3 with [eosvc](https://github.com/
 data/
   indices/ersilia_reference_library_v0/           the library folder (what `eosquality setup` downloads);
                                                   its smiles.csv is the library's molecule list
-  training/training_<eos_id>_<vN>/<column>.csv    training sets of the pre-fitted models
   examples/                                       the five example models (scripts/run_all_scores.sh)
     reference/emh_paper_<eos_id>_v1.csv           reference predictions
     training/training_<eos_id>_v1/<column>.csv    training sets
@@ -78,11 +77,7 @@ eosquality run -i query.csv -a eos4e40_v1_domain.zip -o quality_eos4e40_v1.csv
 
 Inside a clone, `eosvc download --path output/ersilia_reference_library_v0/` fetches the whole store. `run` checks the file against its manifest, so an incomplete download is refused. The rules of [artifact compatibility](#artifact-compatibility) apply: a pre-fit is read only by a package with the same major version and artifact format, and `ref_match` needs the RDKit recorded in the library.
 
-**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` pulls the model's predictions on the library from [Isaura](https://github.com/ersilia-os/isaura), and fits them together with the training sets in `data/training/training_<eos_id>_<vN>/` (one `<output column>.csv` each) straight into the store file. It refuses to run without that folder. It uses the library wherever `eosquality` finds it (after `eosquality setup`, or in `./data/indices/`), needs the local Isaura engine running (`isaura engine --start`), and keeps only the zip (the fit log is deleted). Publish the result with:
-
-```bash
-eosvc upload --path output/ersilia_reference_library_v0/eos4e40_v1_domain.zip
-```
+**Build (maintainers).** `scripts/build_quality.sh <eos_id> <vN>` downloads the model's training sets and its predictions on the library, and fits them straight into the store file. The training sets come from the model's own eosvc storage, `model/framework/fit/training_data/<output column>.csv` (no clone of the model repository is needed, and no credentials for a public model); the predictions come from [Isaura](https://github.com/ersilia-os/isaura) and are kept in `data/reference/<eos_id>_<vN>.csv` (local, not in git), so a model whose file is already there is not downloaded again. Both downloads are the functions of `scripts/_fetch.sh`. A model with no stored training sets is refused: the store has no reference-only fits. `TRAINING_DIR=<folder>` uses a local folder of column files instead, and `FIT_ACCESS=private` reads a private model's storage. The stored training sets have no version: they are those of the model as it is stored now. The script uses the library wherever `eosquality` finds it (after `eosquality setup`, or in `./data/indices/`), needs the local Isaura engine running (`isaura engine --start`) when it has to download predictions, and keeps only the zip (the fit log is deleted). It then uploads that one file to the store with `eosvc upload`, replacing the file stored for that model and version; this needs AWS credentials that can write to the bucket. `UPLOAD=0` fits without uploading.
 
 The script checks that no local library path is recorded. The same fit gives the same file, apart from the fit time in its manifest. Refit and upload again after any change of `format_version`, of the library, or of the pinned RDKit or FPSim2.
 
