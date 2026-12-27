@@ -4,7 +4,7 @@
 
 ## Example results
 
-The example models and query sets are those of `scripts/run_all_scores.sh`: it fits every reference score for five Ersilia models (the `emh_paper` fit sets in `data/examples/reference/`) and scores 1,000 molecules from each of five query sets (`data/examples/query/`). The figures in `figures/` are regenerated from its output (`data/examples/scores/`) with `scripts/figures/score_distributions.py` (in an environment with stylia; the figures use its NPG palette and black article style).
+The example models and query sets are those of `scripts/run_all_scores.sh`: it fits every reference score for five Ersilia models (the `emh_paper` fit sets in `data/examples/reference/`) and scores 1,000 molecules from each of five query sets (`data/examples/query/`). The figures in `figures/` are regenerated from its output (`data/examples/scores/`) with `scripts/figures/score_distributions.py` (in an environment with stylia; the figures use its NPG palette and black article style). Add `--formats png pdf` to write a PDF next to each PNG.
 
 | model | endpoint | outputs | used |
 |---|---|---|---|
@@ -81,7 +81,11 @@ reference scores use only the columns that have a training set.
 ![Training percentiles](figures/training_pct.png)
 ![Training raw scores](figures/training_raw.png)
 
-Read these figures critically. They show the Tanimoto and physchem similarity, as percentiles (`trn_tanimoto_pct`, `trn_physchem_pct`) and raw (`trn_tanimoto_raw`, `trn_physchem_raw`). Against most query sets, including a sample of the reference library itself, the similarity percentile sits far below the training set's own typical value (the dashed 0.5 line) and often saturates near 0. That is honest: the training sets hold a few thousand molecules against a 1.35M-molecule library, so almost any query is farther from them than their molecules are from each other. It leaves the calibrated score with little resolution once everything is "far", which is why `trn_tanimoto_raw` is reported alongside it. Drugs are the closest set for eos4e40 (E. coli), whose training data is a drug-like screen; the synthetic set is the farthest for every model. The natural products fall outside every training set's physchem range, so `trn_physchem_pct` is near 0 for them.
+The same four scores in one figure, as used in the Ersilia Model Hub manuscript (Extended Data Fig. 5): a, Tanimoto similarity, raw then percentile; b, physchem similarity, raw then percentile.
+
+![Training scores, combined](figures/training.png)
+
+Read these figures critically. They show the Tanimoto and physchem similarity, as percentiles (`trn_tanimoto_pct`, `trn_physchem_pct`) and raw (`trn_tanimoto_raw`, `trn_physchem_raw`). Against most query sets, including a sample of the reference library itself, the similarity percentile sits far below the training set's own typical value (0.5) and often saturates near 0. That is honest: the training sets hold a few thousand molecules against a 1.35M-molecule library, so almost any query is farther from them than their molecules are from each other. It leaves the calibrated score with little resolution once everything is "far", which is why `trn_tanimoto_raw` is reported alongside it. Drugs are the closest set for eos4e40 (E. coli), whose training data is a drug-like screen; the synthetic set is the farthest for every model. The natural products fall outside every training set's physchem range, so `trn_physchem_pct` is near 0 for them.
 
 ## Open items
 

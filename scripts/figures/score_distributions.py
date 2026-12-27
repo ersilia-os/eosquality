@@ -49,7 +49,25 @@ FIGURES = {
         ["trn_tanimoto_raw", "trn_physchem_raw"],
         ["Tanimoto similarity (raw)", "Physchem similarity (raw)"],
     ),
+    # Manuscript figure: a = Tanimoto, b = physchem, each raw then percentile.
+    "training": (
+        [
+            "trn_tanimoto_raw",
+            "trn_tanimoto_pct",
+            "trn_physchem_raw",
+            "trn_physchem_pct",
+        ],
+        [
+            "Tanimoto similarity (raw)",
+            "Tanimoto similarity (percentile)",
+            "Physchem similarity (raw)",
+            "Physchem similarity (percentile)",
+        ],
+    ),
 }
+
+# figure name -> panel letter per score column (only for multi-part figures)
+PANEL_LETTERS = {"training": ["a", None, "b", None]}
 
 
 def plot_violins(ax, values_by_model, colors, lo, hi):
@@ -87,7 +105,7 @@ def _x_range(df, column):
     return float(finite.min()), float(finite.max())
 
 
-def draw(df, columns, titles, path):
+def draw(df, columns, titles, paths, letters=None):
     """One figure: query sets down, scores across, a violin per model.
 
     Parameters
@@ -98,8 +116,10 @@ def draw(df, columns, titles, path):
         Score columns, one per panel column.
     titles : list of str
         Panel titles.
-    path : pathlib.Path
-        PNG to write.
+    paths : list of pathlib.Path
+        Files to write, one per format (PNG, PDF, ...).
+    letters : list of str or None, optional
+        Panel letter per column, ``None`` for a column without one.
     """
     models = [
         m
@@ -129,7 +149,19 @@ def draw(df, columns, titles, path):
                 ylabel=QUERY_SET_LABELS.get(qs, qs) if j == 0 else "",
                 title=titles[j] if i == 0 else "",
             )
-    stylia.save_figure(str(path))
+            if i == 0 and letters and letters[j]:
+                ax.text(
+                    -0.12 if j == 0 else -0.04,
+                    1.18,
+                    letters[j],
+                    transform=ax.transAxes,
+                    fontweight="bold",
+                    fontsize="large",
+                    va="bottom",
+                    ha="right",
+                )
+    for path in paths:
+        stylia.save_figure(str(path))
 
 
 def main():
@@ -141,7 +173,8 @@ def main():
         if not all(c in df.columns for c in columns):
             print(f"skipping {name}: {columns} not in the score CSVs")
             continue
-        draw(df, columns, titles, args.out_dir / f"{name}{args.suffix}.png")
+        paths = [args.out_dir / f"{name}{args.suffix}.{ext}" for ext in args.formats]
+        draw(df, columns, titles, paths, PANEL_LETTERS.get(name))
 
 
 if __name__ == "__main__":
