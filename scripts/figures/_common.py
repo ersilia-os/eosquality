@@ -2,7 +2,8 @@
 
 Every script reads the per-(query set, model) score CSVs written by
 ``scripts/run_all_scores.sh`` (``scores_<set>_1000_<eos>_v1.csv``) from a
-scores folder (default ``data/examples/scores/``) and writes a PNG to ``docs/figures/``.
+scores folder (default ``data/examples/scores/``) and writes figures (PNG by
+default, ``--formats png pdf`` for both) to ``docs/figures/``.
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ def model_label(model: str) -> str:
 
 
 def parse_args(description: str) -> argparse.Namespace:
-    """Parse the common ``--scores-dir`` / ``--out-dir`` / ``--suffix`` flags.
+    """Parse the common ``--scores-dir`` / ``--out-dir`` / ``--suffix`` / ``--formats`` flags.
 
     Parameters
     ----------
@@ -69,6 +70,12 @@ def parse_args(description: str) -> argparse.Namespace:
     parser.add_argument("--scores-dir", type=pathlib.Path, default=DEFAULT_SCORES_DIR)
     parser.add_argument("--out-dir", type=pathlib.Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--suffix", default="", help="Appended to output filenames.")
+    parser.add_argument(
+        "--formats",
+        nargs="+",
+        default=["png"],
+        help="File formats to write, e.g. png pdf.",
+    )
     return parser.parse_args()
 
 
