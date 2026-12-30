@@ -4,8 +4,9 @@
 # quantifier for one Ersilia Model Hub model.
 #
 # Given a model identifier and a version, this script:
-#   1. downloads the model's training sets, one <output column>.csv each, from
-#      the model's own eosvc storage (model/framework/fit/training_data),
+#   1. downloads the model's training sets, one <output column>.csv each: its
+#      training data record (training_data.json, in its git repository) says
+#      which data file, in its eosvc storage, trained which output,
 #   2. downloads the model's predictions on the Ersilia reference library from
 #      the isaura store, as data/reference/<model>_<version>.csv; a file
 #      already there is used as it is, and nothing is downloaded,
@@ -21,15 +22,23 @@
 #   scripts/build_quality.sh <model_id> <version>
 #   PROJECT_NAME=isaura-private scripts/build_quality.sh eos4e40 v1
 #   TRAINING_DIR=path/to/folder scripts/build_quality.sh eos4e40 v1
+#   TRAINING_REF=refs/pull/<n>/head scripts/build_quality.sh eos4e40 v1
 #   UPLOAD=0 scripts/build_quality.sh eos4e40 v1     # fit only, upload nothing
 #
 # TRAINING_DIR uses a local folder of <output column>.csv files instead of the
 # download (a model whose training sets are not stored yet). FIT_ACCESS=private
-# reads a private model's storage. The stored training sets have no version:
-# they are those of the model as it is stored now, whatever <version> is given.
+# reads a private model's storage. eosvc keeps only the current training data,
+# so the record is read at the model's default branch, which must be at
+# <version> (the major version of the Release in the model's metadata).
+# TRAINING_REF reads the record at another branch, tag or commit, without that
+# check: a record still in review, or the current record for an older version.
+# A model with no record yet is read from the old layout, one
+# <output column>.csv each in model/framework/fit/training_data/, after the
+# same version check. Confidential models are refused: the store is public.
 #
 # Prerequisites:
-#   - `isaura`, `eosvc` and `eosquality` on PATH
+#   - `isaura`, `eosvc` and `eosquality` on PATH, and access to GitHub
+#     (raw.githubusercontent.com) for the training data record
 #   - local isaura MinIO engine running (`isaura engine --start`), unless the
 #     predictions are already in data/reference/
 #   - AWS credentials that can write to the eosvc bucket, unless UPLOAD=0
@@ -112,7 +121,8 @@ if [[ -n "${TRAINING_DIR:-}" ]]; then
     cp "$TRAINING_DIR"/*.csv "$TRAINING/"
 else
     log "[1/4] downloading the training sets of ${MODEL_ID} (eosvc) …"
-    fetch_training "$MODEL_ID" "$TRAINING" || die "the training sets could not be downloaded (see above)"
+    fetch_training "$MODEL_ID" "$VERSION" "$TRAINING" \
+        || die "the training sets could not be downloaded (see above)"
 fi
 
 # --- 2. reference predictions: isaura cloud → local MinIO → CSV ---------------
